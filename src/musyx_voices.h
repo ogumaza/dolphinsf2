@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -20,6 +19,7 @@
 #include <vector>
 
 #include "ntdlib/musyx/pool.h"
+#include "seqlib/envelope_fall.h"
 
 #include "jaudio.h"
 #include "musyx_game.h"
@@ -101,11 +101,6 @@ ChannelControls VoiceControls(const ChannelControls& controls, double share);
 // The sustain under which a linear envelope's decay counts as a fall to silence: 40 dB down. MusyX ends a voice whose
 // decay reaches a sustain of 0. A voice held further down plays far under the music, and its note ends there too.
 constexpr double kSilentSustain = 0.01;
-
-// The files fit a linear fall to silence by its energy: a fall of kEnergyFitDb in the game's time. The game's straight
-// line from full level falls as 1 - t/T, with an energy of T/3. A fall of r dB in T has an energy of 10 T / (r ln 10).
-// The two match at r = 30 / ln 10, about 13 dB.
-constexpr double kEnergyFitDb = 30.0 / std::numbers::ln10;
 
 // The milliseconds of `timecents`. MusyX turns a DLS envelope's time into whole milliseconds this way.
 double DlsMilliseconds(double timecents);

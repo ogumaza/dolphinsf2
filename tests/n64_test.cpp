@@ -18,13 +18,13 @@
 #include "ntdlib/dol.h"
 #include "ntdlib/testing/big_endian_bytes.h"
 #include "ntdlib/testing/sequence_export_check.h"
+#include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/reader.h"
 #include "seqlib/sf2/soundfont.h"
 #include "seqlib/sf2/units.h"
 #include "xsflib/bytes.h"
 #include "xsflib/testing/check.h"
 
-#include "fade_fit.h"
 #include "jaudio.h"
 #include "n64_convert.h"
 #include "n64_player.h"
@@ -58,7 +58,7 @@ void TestN64ShapeRelease()
     const double kReleaseMs = n64::ReleaseFrames(kRelease) * 1000.0 / n64::kFramesPerSecond;
     const n64::VolumeShape held = n64::ShapeOf({{1, 32767}}, kRelease);
     Check(held.peak == 1.0, "the envelope reaches full level");
-    Check(std::abs(held.release_db_per_ms - FitRelease(kReleaseMs)) < 1e-9,
+    Check(std::abs(held.release_db_per_ms - seqlib::LineCrossingRate(kReleaseMs)) < 1e-9,
           "a held note's release takes the full time");
 
     const n64::VolumeShape fades = n64::ShapeOf({{1, 32767}, {100, 0}}, kRelease);
@@ -279,7 +279,8 @@ void TestN64Piece()
 
     const double kReleaseMs = n64::ReleaseFrames(kRelease) * 1000.0 / n64::kFramesPerSecond;
     const std::vector<int> releases = SampleZoneValues(c.sf2, seqlib::sf2::kReleaseVolEnv);
-    Check(releases == std::vector<int>{seqlib::sf2::ToTimecents(100.0 / FitRelease(kReleaseMs), -12000, 8000)},
+    Check(releases ==
+              std::vector<int>{seqlib::sf2::ToTimecents(100.0 / seqlib::LineCrossingRate(kReleaseMs), -12000, 8000)},
           "the zone's release");
     Check(ntdlib::testing::CheckConversion(c, "piece") == 0, "independent readers accept the files");
 }

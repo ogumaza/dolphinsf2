@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ntdlib/musyx/pool.h"
+#include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/units.h"
 #include "xsflib/testing/check.h"
 
@@ -357,7 +358,7 @@ void TestDecayToSilence()
           "both voices release their envelopes");
     Check(musyx::DecayedMs(fast) == 320.0 && musyx::HeldSilenceMs(fast) == 320.0,
           "a release faster than the decay: the note ends with the decay, after the attack");
-    const double kSilent = 20.0 + 300.0 * seqlib::sf2::kEnvelopeFallDb / musyx::kEnergyFitDb;
+    const double kSilent = 20.0 + 300.0 * seqlib::sf2::kEnvelopeFallDb / seqlib::kLineFallDb;
     Check(musyx::DecayedMs(slow) == kSilent && musyx::HeldSilenceMs(slow) == kSilent,
           "a release slower than the decay: the note ends where the files' decay has fallen silent, at " +
               std::to_string(musyx::DecayedMs(slow).value_or(0.0)) + " ms");

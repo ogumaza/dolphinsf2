@@ -157,8 +157,11 @@ A game with the first JAudio names its sequences in a name file (`.asn`), where 
 Wind Waker HD has one beside its start-up archive. Without a name file, a sequence takes the
 name of its file in the sequence archive. A sound without a name can play a file that an earlier
 sound plays at the same volume. Its files would be the same. dolphinsf2 lists the sequence once.
-A sound that plays the file at another volume becomes `SOUND_<section>_<group>_<index>`. The
-files of a sequence table have no names. One that no sound plays becomes `SEQUENCE_<number>`.
+A sound that plays the file at another volume becomes `SOUND_<section>_<group>_<index>`. Two
+files of the archive can have one name. A later sound that plays the second such file adds its
+sound ID in hex, such as `Mario_80000009` in Luigi's Mansion. That name doesn't change when
+a new file comes before it in the list. The files of a sequence table have no names. One that no
+sound plays becomes `SEQUENCE_<number>`.
 The sound effects come after the music, in the sound table's order. An effect takes its name
 from the name file. Without one, it becomes `se<category>-<index>`, such as `se4-0123`. The
 sound table gives the category and the index.
@@ -508,12 +511,15 @@ accompaniment. Some rooms play none. The piece also plays slower as Luigi's heal
 0.6 + 0.4 × the health / 100 of its tempo. In a lit room the tempo follows Luigi's steps. It's
 0.9 while he stands still. While a message window is open, for example while Luigi examines the
 furniture or someone talks to him, the game mutes the tune, and the accompaniment plays on
-alone. The game never plays every track at once. dolphinsf2 converts the piece in 16 states:
-the hallway, a room, outdoors and a room without accompaniment, each at 100, 70 and 40 HP, a lit
-room at 100 HP, and the hallway, a room and outdoors at 100 HP without the tune. A state at 70
-or 40 HP takes the top of its band of health. Without the tune, health changes only the tempo.
-The files are named after the state, such as `LuigiSings_hallway_70_HP`, `LuigiSings_lit_room`
-and `LuigiSings_room_100_HP_no_humming`. There's no file with every track.
+alone. A poison mushroom shrinks Luigi for a while. The game then plays his tune an octave
+higher, except in a lit room. The game never plays every track at once. dolphinsf2 converts the
+piece in 20 states: the hallway, a room, outdoors and a room without accompaniment, each at 100,
+70 and 40 HP, a lit room at 100 HP, the same four places at 100 HP with Luigi shrunk, and the
+hallway, a room and outdoors at 100 HP without the tune. A state at 70 or 40 HP takes the top of
+its band of health. Without the tune, health changes only the tempo. The files are named after
+the state, such as `LuigiSings_hallway_70_HP`, `LuigiSings_lit_room`,
+`LuigiSings_outdoors_100_HP_shrunk` and `LuigiSings_room_100_HP_no_humming`. There's no file
+with every track.
 
 The music of four boss fights changes during the fight: BabyBattle (Chauncey), BlueBattle
 (Bogmire), TelesaBattle (Boolossus) and KuppaBattle (King Boo). Each piece has two or three
@@ -658,8 +664,11 @@ regions become zones with:
   velocity region.
 - A volume envelope fitted to the curve that the note's oscillators trace. Like JAudio2's linear
   segments, the attack rises linearly in amplitude. Decays and releases fall linearly in
-  decibels. Each is fitted to reach the level that the game's curve reaches when the curve has
-  fallen half its range in decibels. A curve that falls to silence is fitted at -20 dB.
+  decibels. A decay to a sustain is fitted to reach the level that the game's curve reaches when
+  the curve has fallen half its range in decibels. A straight fall to silence gets a decay or a
+  release with its energy, which falls 13 dB in the time of the game's fall. Any other decay to
+  silence gets a hold and a decay that follow its first 20 dB, and any other release reaches
+  -14 dB when the game's curve does.
   The release is fitted from the level that the curve holds at. Notes on a curve that stops or
   falls to silence are released before its end. Their release is fitted from the curve's peak.
   SoundFont decays and releases fall 100 dB in 101.6 s at the slowest. Slower ones play at that
@@ -1017,10 +1026,9 @@ in MIDI, SoundFont or SFZ:
 - **Envelopes.** JAudio2's oscillators are tables of points joined by linear, square,
   square-root and other curves. SoundFont and SFZ envelopes have one attack, hold, decay,
   sustain and release. The fitted envelope can't follow a table that rises again or loops. A
-  straight fall to silence becomes a fall in decibels. It reaches the game's level 20 dB down at
-  the same time as the game's line. Before then it is under the game's level, by up to 5.4 dB
-  at about 60% of the fall. A short note that ends during such a fall plays quieter than in the
-  game. Many of The Wind Waker's effects fall that way.
+  straight fall to silence becomes a fall in decibels with the same energy. It lies within 1 dB
+  of the game's level for the first two thirds of the fall, and then above it. It is 13 dB down
+  at the end of the game's fall, and goes on falling.
 - **Random instruments.** An instrument's random effects vary the volume or pitch of each note.
   SoundFont presets can't vary from note to note. dolphinsf2 uses the effects' base values and
   reports them.
@@ -1242,6 +1250,14 @@ Other checks and tools:
   build it.
 
 The conversion test requires game files supplied separately. dolphinsf2 doesn't distribute any.
+
+## Credits
+
+- [pkmn-colosseum](https://github.com/dougchansan/pkmn-colosseum), by dougchansan
+- [ac-decomp](https://github.com/ACreTeam/ac-decomp), by ACreTeam
+- amuse, by AxioDL
+
+The credits for the code that dolphinsf2 builds on are in the READMEs of its libraries.
 
 ## Licence
 

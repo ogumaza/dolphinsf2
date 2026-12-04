@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/units.h"
 
 #include "musyx_player_parts.h"
@@ -860,12 +861,14 @@ std::optional<TailCut> Player::TailCutAt(uint8_t channel, const std::vector<cons
                                          const NoteTail& last) const
 {
     // The parts on which a linear release of the files still sounds. The files fit it by its energy: it falls
-    // kEnergyFitDb in the game's time, and sf2::kEnvelopeFallDb in that time's sf2::kEnvelopeFallDb / kEnergyFitDb. The
-    // release of a fade that ends in a linear release reaches only 20 dB down when the game's voice does (FadeRate).
+    // seqlib::kLineFallDb in the game's time, and sf2::kEnvelopeFallDb in that time's
+    // sf2::kEnvelopeFallDb / seqlib::kLineFallDb. The release of a fade that ends in a linear release reaches only
+    // 20 dB down when the game's voice does (FadeRate).
     TailCut cut{.channel = channel, .at = silent};
     for (const NoteTail* n : notes)
     {
-        if ((n->linear_ms > 0.0 && silent - n->off < n->linear_ms / 1000.0 * sf2::kEnvelopeFallDb / kEnergyFitDb) ||
+        if ((n->linear_ms > 0.0 &&
+             silent - n->off < n->linear_ms / 1000.0 * sf2::kEnvelopeFallDb / seqlib::kLineFallDb) ||
             n->fades_to_release)
         {
             cut.parts.insert(n->part);
@@ -877,16 +880,16 @@ std::optional<TailCut> Player::TailCutAt(uint8_t channel, const std::vector<cons
     }
 
     // A linear release that falls silent at `silent` gives the steps. The game's level falls from its start in a line,
-    // 1 - u at the share u of the release. The files' level falls as 10^(-kEnergyFitDb u / 20). Past the point where
-    // the files' level rises above the game's, at about u = 0.58, CC11 takes the share of the two. Any other note ends
-    // with a short fade.
+    // 1 - u at the share u of the release. The files' level falls as 10^(-seqlib::kLineFallDb u / 20). Past the point
+    // where the files' level rises above the game's, at about u = 0.58, CC11 takes the share of the two. Any other note
+    // ends with a short fade.
     const double release = last.linear_ms / 1000.0;
     if (release > 0.0 && std::abs(last.off + release - silent) < 1e-9)
     {
         for (double t = last.off + kFaderStepSeconds; t < silent - kFaderStepSeconds / 2.0; t += kFaderStepSeconds)
         {
             const double u = (t - last.off) / release;
-            const double share = (1.0 - u) * std::pow(10.0, kEnergyFitDb * u / 20.0);
+            const double share = (1.0 - u) * std::pow(10.0, seqlib::kLineFallDb * u / 20.0);
             if (share < 1.0)
             {
                 cut.steps.emplace_back(t, share);
@@ -914,9 +917,9 @@ std::optional<TailCut> Player::TailCutAt(uint8_t channel, const std::vector<cons
     return cut;
 }
 
-// A SoundFont plays a note's release to its end. The files fit a linear release by its energy (kEnergyFitDb). Their
-// release therefore sounds on after the game's has ended, about 13 dB down. Once the game's voices of a channel have
-// all fallen silent, and until the channel's next note, CC11 takes the files' tails down along the game's line and
+// A SoundFont plays a note's release to its end. The files fit a linear release by its energy (seqlib::kLineFallDb).
+// Their release therefore sounds on after the game's has ended, about 13 dB down. Once the game's voices of a channel
+// have all fallen silent, and until the channel's next note, CC11 takes the files' tails down along the game's line and
 // CC120 stops them. CC11 then goes back to its value. A tail under a later note of its channel sounds on.
 //
 // A cut inside the loop has to fit each pass: the one after the jump back starts from the end of the loop. Such a cut

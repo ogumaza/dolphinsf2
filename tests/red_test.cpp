@@ -18,13 +18,13 @@
 #include "ntdlib/disc/game.h"
 #include "ntdlib/testing/big_endian_bytes.h"
 #include "ntdlib/testing/sequence_export_check.h"
+#include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/reader.h"
 #include "seqlib/sf2/soundfont.h"
 #include "seqlib/sf2/units.h"
 #include "xsflib/bytes.h"
 #include "xsflib/testing/check.h"
 
-#include "fade_fit.h"
 #include "jaudio.h"
 #include "red_music.h"
 #include "test_helpers.h"
@@ -385,7 +385,8 @@ void TestRedEnvelope()
     Check(attacks == std::vector<int>{seqlib::sf2::ToTimecents(640.0 * kFrameMs, -12000, 8000)},
           "the third stage's rise");
     const std::vector<int> releases = SampleZoneValues(c.sf2, seqlib::sf2::kReleaseVolEnv);
-    Check(releases == std::vector<int>{seqlib::sf2::ToTimecents(100.0 / FitRelease(20.0 * kFrameMs), -12000, 8000)},
+    Check(releases ==
+              std::vector<int>{seqlib::sf2::ToTimecents(100.0 / seqlib::LineFallRate(20.0 * kFrameMs), -12000, 8000)},
           "the release");
 }
 

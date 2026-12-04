@@ -8,6 +8,7 @@
 #include <cmath>
 #include <optional>
 
+#include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/units.h"
 #include "seqlib/sfz/opcodes.h"
 
@@ -39,7 +40,8 @@ constexpr double kShortestDelayMs = 1.0;
 constexpr double kDlsSilence = 1.0e-4; // below -80 dB, above -96.5 dB
 
 // The rate in decibels a millisecond of a fall that is linear in amplitude, from full level to `to` in `ms`, fitted as
-// a fall that is linear in decibels. A fall to a level under kSilentSustain is fitted by its energy (kEnergyFitDb).
+// a fall that is linear in decibels. A fall to a level under kSilentSustain is fitted by its energy (seqlib's
+// envelope_fall.h).
 double LinearFallRate(double ms, double to)
 {
     const double range_db = to > 0.0 ? -20.0 * std::log10(to) : kAtOnce;
@@ -49,7 +51,7 @@ double LinearFallRate(double ms, double to)
     }
     if (to < kSilentSustain)
     {
-        return kEnergyFitDb / ms;
+        return seqlib::LineFallRate(ms);
     }
 
     // A fall to a sustain above silence reaches the level halfway down in decibels when the game's line does.

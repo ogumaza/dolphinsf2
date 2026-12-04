@@ -51,17 +51,21 @@ void TestFitFadesLine()
     Check(std::abs(fitted_db(500.0) - 6.02) < 1.0, "the fit follows the line's middle");
     Check(std::abs(fitted_db(900.0) - 20.0) < 5.0, "the fit follows the line down to 20 dB");
     Check(line.sustain_db < -100.0, "the line ends in silence");
-
-    Check(FadeAmplitude({{0.0, 1.0}, {1000.0, 0.0}}, 250.0) == 0.75, "the curve's level between its points");
-    Check(FadeAmplitude({{0.0, 1.0}, {1000.0, 0.0}}, 2000.0) == 0.0, "the curve holds its last level");
 }
 
-// A release in a line in amplitude takes the rate that falls 14 dB when the line does.
-void TestFitRelease()
+// A fade to silence in another shape gets a hold and a decay that follow it. The curve holds for 500 ms and then falls
+// in a line: it is 6 dB down at 1000 ms and 20 dB down at 1400 ms.
+void TestFitFadesCurve()
 {
-    const double kFall = 1.0 - std::pow(10.0, -14.0 / 20.0);
-    Check(std::abs(FitRelease(1000.0) - 14.0 / (kFall * 1000.0)) < 1e-12, "the rate of a release");
-    Check(FitRelease(0.0) > 1000.0, "a release of no time cuts the note");
+    const FadeShape curve = FitFades({{0.0, 1.0}, {500.0, 1.0}, {1500.0, 0.0}});
+
+    const auto fitted_db = [&curve](double ms)
+    {
+        return (ms - curve.hold_ms) * curve.decay_db_per_ms;
+    };
+    Check(curve.hold_ms > 500.0, "the fit holds first");
+    Check(std::abs(fitted_db(1000.0) - 6.02) < 1.5, "the fit follows the curve 6 dB down");
+    Check(std::abs(fitted_db(1400.0) - 20.0) < 5.0, "the fit follows the curve 20 dB down");
 }
 
 // A decay slower than SoundFont's slowest (100 dB in 101.6 s) falls at the slowest rate after the hold that comes
@@ -97,8 +101,8 @@ void RunFadeFitTests()
 {
     TestFitFadesHolds();
     TestFitFadesLine();
+    TestFitFadesCurve();
     TestSlowDecayHold();
-    TestFitRelease();
 }
 
 } // namespace dolphinsf2::testing

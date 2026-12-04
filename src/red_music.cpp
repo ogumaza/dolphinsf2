@@ -32,6 +32,7 @@
 #include "ntdlib/disc/game.h"
 #include "ntdlib/red/files.h"
 #include "ntdlib/sequence_export/conversion.h"
+#include "seqlib/envelope_fall.h"
 #include "seqlib/midi/recorder.h"
 #include "seqlib/sf2/presets.h"
 #include "seqlib/sf2/soundfont.h"
@@ -73,6 +74,9 @@ constexpr uint8_t kRootKey = 60;
 
 // The most channels of a MIDI file.
 constexpr std::size_t kChannels = 16;
+
+// The shortest release in milliseconds that the fit takes. A release of no time cuts the note.
+constexpr double kShortestReleaseMs = 0.01;
 
 // The amplitude of a side at `pan`, from 0 at the side itself to 127 at the other side: the driver's table
 // (t_PanningData). The table runs in two lines, through 182/256 at the pan 64.
@@ -797,7 +801,7 @@ Played Performer::Run()
 
 // The region's envelope. It starts at its first level and takes the first of the three stages with a time. A stage
 // without a time then jumps to its level (_AdsrStart, _AdsrDataCompute). The release falls in a line in amplitude to
-// silence in its time, from whatever level it starts at.
+// silence in its time, from whatever level it starts at. It gets the energy of the line.
 FadeShape ShapeOf(const Region& r)
 {
     FadeCurve curve = {{0.0, LevelOf(r.levels[0])}};
@@ -825,7 +829,8 @@ FadeShape ShapeOf(const Region& r)
     }
 
     FadeShape shape = FitFades(curve);
-    shape.release_db_per_ms = FitRelease(r.times[3] * 1000.0 / kFramesPerSecond);
+    shape.release_db_per_ms =
+        seqlib::LineFallRate(std::max(r.times[3] * 1000.0 / kFramesPerSecond, kShortestReleaseMs));
 
     return shape;
 }

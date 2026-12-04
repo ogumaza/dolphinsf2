@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "ntdlib/sequence_export/conversion.h"
+#include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/presets.h"
 #include "seqlib/sf2/soundfont.h"
 #include "seqlib/sf2/units.h"
@@ -354,13 +355,13 @@ VolumeShape ShapeOf(const std::vector<EnvelopePoint>& envelope, uint8_t release,
     VolumeShape shape = FitFades(curve);
 
     // The release falls linearly in amplitude, from the note's level to silence in its frames times that level. The
-    // fit counts from the level at `note_ms`.
+    // fit counts from the level at `note_ms` and follows the line down to 14 dB.
     const double frames = ReleaseFrames(release);
     if (frames > 0.0 && shape.peak > 0.0)
     {
         const double held =
-            std::clamp(FadeAmplitude(curve, shape.attack_ms + note_ms) / shape.peak, kLeastReleaseLevel, 1.0);
-        shape.release_db_per_ms = FitRelease(held * frames * 1000.0 / kFramesPerSecond);
+            std::clamp(seqlib::FallAmplitude(curve, shape.attack_ms + note_ms) / shape.peak, kLeastReleaseLevel, 1.0);
+        shape.release_db_per_ms = seqlib::LineCrossingRate(held * frames * 1000.0 / kFramesPerSecond);
     }
 
     return shape;

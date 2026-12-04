@@ -699,11 +699,12 @@ std::optional<double> DecayedMs(const MacroVoice& voice)
         return std::nullopt;
     }
 
-    // The files' decay and release fall kEnergyFitDb in their times. A release longer than the decay falls more slowly.
+    // The files' decay and release fall seqlib::kLineFallDb in their times. A release longer than the decay falls more
+    // slowly.
     const Envelope& e = *voice.envelope;
     const bool slow_release = voice.key_off == KeyOff::kRelease && e.release_ms > e.decay_ms;
 
-    return e.attack_ms + (slow_release ? e.decay_ms * sf2::kEnvelopeFallDb / kEnergyFitDb : e.decay_ms);
+    return e.attack_ms + (slow_release ? e.decay_ms * sf2::kEnvelopeFallDb / seqlib::kLineFallDb : e.decay_ms);
 }
 
 std::optional<double> HeldSilenceMs(const MacroVoice& voice)
