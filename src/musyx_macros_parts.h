@@ -18,6 +18,7 @@
 #include "ntdlib/musyx/pool.h"
 #include "ntdlib/musyx/project.h"
 #include "ntdlib/musyx/samples.h"
+#include "seqlib/midi/controllers.h"
 #include "xsflib/binary.h"
 
 #include "musyx_game.h"
@@ -136,9 +137,9 @@ inline int ControllerValue(const ChannelControls& controls, uint8_t controller)
     {
         // MusyX's cold reset: CC7 and CC11 at 127, CC10 and the high bits of the pitch wheel and of controller 132
         // at 64, the rest at 0.
-        value = kept == kVolumeController || kept == kExpressionController                       ? 127
-                : kept == kPanController || kept == kPitchWheelControl || kept == kController132 ? 64
-                                                                                                 : 0;
+        value = kept == seqlib::midi::cc::kVolume || kept == seqlib::midi::cc::kExpression               ? 127
+                : kept == seqlib::midi::cc::kPan || kept == kPitchWheelControl || kept == kController132 ? 64
+                                                                                                         : 0;
     }
     if (controller >= 0x40 && controller < 0x46)
     {

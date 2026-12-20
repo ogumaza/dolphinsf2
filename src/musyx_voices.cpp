@@ -30,6 +30,7 @@
 #include "ntdlib/musyx/pool.h"
 #include "ntdlib/musyx/project.h"
 #include "ntdlib/musyx/samples.h"
+#include "seqlib/midi/controllers.h"
 #include "seqlib/sf2/units.h"
 #include "xsflib/binary.h"
 
@@ -42,6 +43,7 @@ namespace dolphinsf2::musyx
 namespace
 {
 
+namespace cc = seqlib::midi::cc;
 namespace sf2 = seqlib::sf2;
 
 using macros::kLaterSamplesLeftOut;
@@ -259,7 +261,7 @@ double SourceValue(const InputSource& source, double controller)
     constexpr double kCentre = kWheelCentre;
 
     // MusyX takes the mod wheel and the pan as signed sources.
-    if (source.variable || source.controller == kModWheel || source.controller == kPanController)
+    if (source.variable || source.controller == cc::kModulation || source.controller == cc::kPan)
     {
         const double from_centre = source.variable ? 0.0 : controller - kCentre;
         return kCentre + std::clamp(std::floor(from_centre * source.share), -kCentre, kCentre - 1.0);

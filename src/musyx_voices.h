@@ -67,15 +67,6 @@ using ChannelControls = std::vector<std::pair<uint8_t, uint8_t>>;
 // volume (VoiceControls). MusyX's controllers end at 0xA4. No controller has this number.
 constexpr uint8_t kVelocityControl = 0xff;
 
-// The MIDI controllers that MusyX songs and macros give a meaning: the mod wheel, the volume, the pan, the expression
-// and the sends to aux A and aux B.
-constexpr uint8_t kModWheel = 1;
-constexpr uint8_t kVolumeController = 7;
-constexpr uint8_t kPanController = 10;
-constexpr uint8_t kExpressionController = 11;
-constexpr uint8_t kReverbController = 91;
-constexpr uint8_t kChorusController = 93;
-
 // The MusyX controllers from 0x80 up that a macro step can name: the channel pitch wheel, the two voice LFOs and
 // controller 132. MusyX turns 0x82 and 0x83 into 0xA0 and 0xA1 (inpTranslateExCtrl, 0x80161D20 in Pokémon Colosseum).
 constexpr uint8_t kPitchWheelControl = 0x80;

@@ -5,8 +5,9 @@ and SFZ. It reads games that play their sound through JAudio, the sound library 
 EAD's JSystem. Both generations convert: the first JAudio and JAudio2. So do the files of Wii
 and Wii U games that use JAudio. dolphinsf2 also converts the music and sound effects of a few
 games that play them through Factor 5's MusyX. It converts the music of the games that play it
-through a port of Nintendo's sound library for the Nintendo 64, and of a game that plays it
-through Square's Red driver. Each sequence gets a MIDI file and a SoundFont containing its
+through a port of Nintendo's sound library for the Nintendo 64, of a game that plays it through
+Square's Red driver, and of a game that plays Standard MIDI Files through the MIDI sequencer and
+synthesizer of Nintendo's SDK. Each sequence gets a MIDI file and a SoundFont containing its
 instruments. The SFZ files contain the same instruments at the game's level (see
 [SFZ files](#sfz-files)).
 
@@ -55,6 +56,7 @@ Games known to work:
 - Animal Crossing (USA), Doubutsu no Mori+ and Doubutsu no Mori e+ (Japan, disc versions 0 and 1
   of each), with the Nintendo 64's sound library: the music
 - Final Fantasy Crystal Chronicles (USA, Square's Red driver): the music
+- Pokémon Box: Ruby and Sapphire (USA, disc version 1, the SDK's MIDI player): the 13 songs
 
 Other games that use JAudio may convert too. Some play music from streamed audio files rather
 than sequences. dolphinsf2 leaves those out. The Wind Waker, The Wind Waker HD, Pac-Man Vs.,
@@ -83,7 +85,9 @@ reads that table and recognizes each release by its `main.dol`. Final Fantasy Cr
 keeps each piece in a file. dolphinsf2 finds the game by the folder of those files on its disc
 and names each piece after its file. It leaves out these games' sound effects (see
 [The Nintendo 64's sound library](#the-nintendo-64s-sound-library) and
-[Square's Red driver](#squares-red-driver)).
+[Square's Red driver](#squares-red-driver)). Pokémon Box: Ruby and Sapphire lists its songs in a
+table in its code. dolphinsf2 reads that table, recognizes the game by its `main.dol` and names
+each song after its MIDI file (see [The SDK's MIDI player](#the-sdks-midi-player)).
 
 dolphinsf2 reads a game's disc image, an extracted disc or a JAudio game's start-up archive:
 
@@ -115,21 +119,26 @@ folder beside each input. From a terminal:
 ```
 dolphinsf2 [options] <start-up archive | disc image | main.dol> [...]
 
-  --output DIR   write to DIR (one input only)
-  --only REGEX   convert matching sequence names (for example --only BGM)
-  --loops N      repeat the main loop N times (default 1)
-                 MIDI loop markers are included for players that support them
-  --seed N       initial game random state (default 0; JAudio2 games,
-                 Luigi's Mansion and the Animal Crossing games)
-  --port N=V     set port N (0-15) of each sequence to V before it starts;
-                 repeat for more ports (JAudio only)
-  --voices N     drop the notes that the game drops for lack of a voice,
-                 with N voices (the game has 64). The result only
-                 approximates the game. (JAudio only)
-  --voices off   keep every note (default)
-  --list         list sequences without converting
-  --quiet        print errors only
-  --version      show the version
+  -o, --output DIR   put the files in DIR (one input only)
+  --only REGEX       convert only the sequences whose name matches (for example
+                     --only BGM)
+  --loops N          repeat the main loop N times (default 1); MIDI loop markers
+                     are included for players that support them
+  --fix-driver-bugs  fix the known bugs of the game's sound driver (default:
+                     convert them as the game plays them)
+  --seed N           initial game random state (default 0; JAudio2 games,
+                     Luigi's Mansion and the Animal Crossing games)
+  --port N=V         set port N (0-15) of each sequence to V before it starts;
+                     repeat for more ports (JAudio only)
+  --voices N         drop the notes that the game drops for lack of a voice,
+                     with N voices (the game has 64 unless it sets another
+                     count). The result only approximates the game. (JAudio
+                     only)
+  --voices off       keep every note (default)
+  --list             list the sequences, then stop
+  -q, --quiet        print errors and warnings only
+  --version          show the version
+  -h, --help         show this help
 ```
 
 Games write ports to steer their music. A sequence can branch on a port's value or wait until
@@ -391,8 +400,9 @@ dolphinsf2 then follows these rules of the game:
   note stops at once. Twilight Princess's code does that.
 - **The echo.** The game sets up an echo at start-up. A sound that sends to it repeats about
   every 160 ms. Each repeat has half the level of the one before. MIDI and SoundFont can't
-  describe an echo. The MIDI file of a sequence that sends to it ends when the echo falls
-  silent. Looping and held sounds keep their ends.
+  describe an echo. The MIDI file gives the reverb the echo's time (see
+  [Effect send](#differences-from-the-game)). A file of a sequence that sends to the echo ends
+  when the echo falls silent. Looping and held sounds keep their ends.
 - **Muted tracks.** The game plays one piece of music, JA_BGM_SELECT, with two sets of tracks.
   On the file select and the choice of mode, only two of its tracks play. On the screen where
   the players join and on the map where they pick a stage, every track but one of those two
@@ -599,8 +609,8 @@ answers the piece's calls to the game. dolphinsf2 follows these rules of the gam
   conductor also sets each track's send to the game's echo. dolphinsf2 writes the send in CC91.
 - **The echo.** The game sets up an echo at start-up. A sound that sends to it repeats about
   every 120 ms, quieter each time. MIDI and SoundFont can't describe an echo. The files leave out
-  its tails. The MIDI file of a sequence that sends to it ends when the echo falls silent.
-  Looping and held sounds keep their ends.
+  its tails, and give the reverb the echo's time. The MIDI file of a sequence that sends to it ends
+  when the echo falls silent. Looping and held sounds keep their ends.
 - **The volumes.** The game plays each piece at a volume from a list in its files. dolphinsf2
   does the same.
 
@@ -631,7 +641,7 @@ its tick's final settings. MIDI controller changes come before notes at the same
 | Track pan | CC10 |
 | Track bend, and a note's sweep or tied key | Pitch bend. RPN 0 sets each track's range. |
 | Vibrato depth | CC1 = 128 × depth / 100 cents. It sets the depth of the preset's vibrato. |
-| Effect send | CC91 (reverb) |
+| Effect send | CC91 (reverb). It's 0 where the send reaches no effect. Reverb Time (General MIDI 2) sets the time of the game's echo or reverb (see [Effect send](#differences-from-the-game)). |
 | Bank and program, the track's oscillators and direct release, and the vibrato's speed and delay | Bank select (CC0) and program change |
 
 A MIDI channel can play only one note per key at a time. Repeated strikes that overlap are
@@ -712,8 +722,8 @@ MusyX:
 - The song table in the game's code. The table gives each song's file, MIDI setup and volume.
   The songs keep the table's order and names. Pokémon Colosseum's table gives each song's song
   group instead of a volume. It also gives each song one of the game's reverb presets. The game
-  sets the reverb on aux A to that preset before the song starts. dolphinsf2 leaves the presets
-  out. Synths play the songs' CC91 through their reverb, whatever the song. The game keeps its
+  sets the reverb on aux A to that preset before the song starts. Each song's MIDI file gives the
+  reverb its preset's time. The game keeps its
   songs and song groups in FSYS archives. LZSS compresses some of the archives' files.
   dolphinsf2 names each song after its file in the archive.
 - Mario Party 4's sound manager. One file contains every group and song. The sound manager's
@@ -945,6 +955,36 @@ driver:
 A track's reverb depth goes in CC91. One piece, `music156`, plays its one note at a volume of 0 and
 comes out silent. The driver's sound effects aren't converted.
 
+### The SDK's MIDI player
+
+Pokémon Box: Ruby and Sapphire plays its songs through the MIDI sequencer (SEQ) and the MIDI
+synthesizer (SYN) of Nintendo's SDK for the GameCube. A song is a Standard MIDI File with a
+wavetable (`.wt`) and a file of samples. The table of songs in the game's code names the three
+files. The MIDI files and the wavetables are in `se_ram.arc`. The samples are in `se_aram.arc` or
+in the disc's root. dolphinsf2 follows these parts of the player:
+
+- The loop. Controller 25 marks the loop start of a track, and controller 26 jumps back to the
+  event after it. The loop repeats without end. The MIDI file gets loop markers at the two.
+- The tempo and the pitch. The sequencer and the synthesizer assume an output of 32,000 Hz. The
+  DSP plays at about 32,028 Hz. Every tempo and every sample rate therefore plays that much
+  faster.
+- The levels. The velocity, CC7 and CC11 each give 40 log10(value / 127) dB, the curve of a
+  SoundFont's default modulators. They pass through unchanged. The region's attenuation and the
+  song's level from the game's code go in the zone's attenuation.
+- The pans. The mixer's pan table follows a sine law. CC10 gives the position on that law, as a
+  SoundFont's default CC10 modulator reads it. A key of channel 10 takes the pan of its
+  articulation. Its zone then leaves CC10 out, through a CC10 modulator of 0 in place of the
+  global zone's.
+- The envelopes and the LFO. A zone takes the volume envelope of its articulation: an attack in a
+  line in amplitude, and a decay and a release in lines in decibels. The LFO is a sine. It goes in
+  the vibrato LFO and the modulation LFO of the SoundFont, whose LFOs are triangles, and in the
+  sines of SFZ's LFO 1 and LFO 2. The mod wheel adds to its depths.
+- The reverb. The game puts the SDK's high-quality reverb on aux A for each song. CC91 sends to
+  it, and each channel starts without reverb. The file's reverb time is the reverb's.
+
+The synthesizer leaves out the LFO's depth on the pitch (`syn-lfo-pitch-depth-lost`).
+`--fix-driver-bugs` adds it.
+
 ## SFZ files
 
 dolphinsf2 also writes SFZ files with the same instruments:
@@ -1045,8 +1085,21 @@ in MIDI, SoundFont or SFZ:
 - **Track filters.** The zones only approximate the game's filter. Their levels are fitted to a
   model of FluidSynth 2.6.1's low-pass. A filter that a track changes during a note keeps its
   value from the note's start.
-- **Effect send.** Synths play CC91 as reverb. In the game, the send reaches whatever effect the
-  game has set up. There may be none.
+- **Effect send.** Synths play CC91 as reverb. In a JAudio game, the send reaches echo lines that
+  the game sets up at start-up. Lines 0 and 1 are the usual ones, and a track can send to others.
+  Where dolphinsf2 has the game's lines, a Reverb Time message at the start of the MIDI file gives
+  the reverb the time in which the echo falls by 60 dB. The file takes the time of the lines that
+  the notes send the most to. A send to a line that's off or that reaches no output is 0.
+  dolphinsf2 reports the echo as an approximation, and the lines whose time the file doesn't have.
+  A piece that sends nothing gets no message. General MIDI 2 stores times from 0.37 to 8.8 s.
+  In a MusyX game, the send reaches the effect on aux A. Where that effect is a reverb whose
+  settings dolphinsf2 has, a Reverb Time message gives the reverb the time of its settings. A
+  song of Pokémon Colosseum takes the time of its preset. Mario Golf installs no aux effect, and its
+  files send 0. In Final Fantasy Crystal Chronicles, a piece's header picks one of the game's eight reverbs,
+  and the file takes that reverb's time. One piece, `music125`, picks none and keeps the reverb of
+  the piece before it. Its file gets no message. In Animal Crossing, the send reaches a delay line.
+  dolphinsf2 reports the delay line as an approximation and writes no message. Where the file
+  has no time, dolphinsf2 names the effect in its report.
 - **Volume limits.** JAudio2 multiplies the volumes of a track, the tracks above it and the
   sound. MIDI CC7 sets the track's volume. CC11 sets the rest. CC11 stops at 127. If
   necessary, all CC11 values are scaled equally. This keeps the balance of the tracks but lowers
@@ -1060,7 +1113,12 @@ in MIDI, SoundFont or SFZ:
   room, the tempo rises from 0.5 over about ten frames. The files play the state's tempo from the
   start. Their notes come a little later than the game's at 70 and 40 HP, and earlier in a lit
   room. In TelesaBattle's state 1, the game raises the tempo as the fight goes on, up to about
-  1.4 times. The file keeps the tempo that the state starts with.
+  1.4 times. The file keeps the tempo that the state starts with. The first track of a piece starts
+  with 24 channels, and a note takes a free one from its track or from a track above it. Without
+  one, the note takes a channel from the sound library and cuts the oldest released note of its
+  track, or else the track's oldest note. The file cuts a note where no other note sounds on its
+  MIDI channel. Elsewhere the note gets its note-off and plays its release, and dolphinsf2 reports
+  that. A note that the game cuts in the 2.5 ms step of its start isn't in the file.
 
 For MusyX games, the files differ from the game in these ways too. dolphinsf2 reports the first
 nine where a song has them:
@@ -1158,6 +1216,11 @@ remain:
   FluidSynth converts the default resonance of 0 dB to a Q of 0.707. Every note therefore plays
   1.5 dB louder than the SoundFont specifies. Multiplying FluidSynth's gain by 0.84 gives the
   specified level.
+- **Reverb time.** BASSMIDI 2.4.16 follows the Reverb Time message. At 1 kHz, its reverb falls in
+  that time. Over all frequencies, it falls in 0.86 to 0.97 of the time. The Reverb Type message
+  before it silences a reverb that still rings. A player that sends it again at the start of a loop
+  cuts the tail there. TiMidity++ 2.15 follows both messages, but reads the time on another scale.
+  FluidSynth 2.6.3 ignores both, and its reverb keeps one time.
 - **Pan.** JAudio2's pan law is FluidSynth's sin/cos law. TinySoundFont uses a square-root law.
   Its pans come out slightly narrower.
 - **Envelopes.** Times follow the specification's 100 dB range. FluidSynth uses 96 dB. Decays
@@ -1186,6 +1249,14 @@ remain:
   Notes can start up to 64 samples late. That's about 1.5 ms at 44.1 kHz.
 - **Short notes.** FluidSynth plays every note for at least 10 ms (`synth.min-note-length`).
   Shorter notes therefore sound longer than in the game.
+- **Program changes.** Apple's built-in synth, AUMIDISynth in macOS 27.2.1, resets a channel's
+  volume, pan and expression (CC7, CC10 and CC11) when a program change selects another preset.
+  AVMIDIPlayer and the players built on it, such as MinimalMIDIPlayer 1.13, use the same synth.
+  MIDI 1.0 keeps the three controllers across a program change. In the files of JAudio's
+  sequences, the Nintendo 64's sound library and Square's Red driver, a track sets them at its
+  start and selects its preset directly before its first note. In Apple's synth, such a track
+  therefore plays centred, at the default volume and expression, until the track sends them
+  again. In every file, each later change of preset does the same.
 
 ## Building
 

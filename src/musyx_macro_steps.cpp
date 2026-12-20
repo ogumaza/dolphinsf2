@@ -3,6 +3,8 @@
 // The work of MusyX's macro steps (see musyx_macros.cpp): the volume selects, the controllers' envelopes, the samples,
 // the variables, the pitch wheel, jumps and traps, waits and loops, the fade-in and the vibrato.
 
+#include "seqlib/midi/controllers.h"
+
 #include "musyx_macros_parts.h"
 
 namespace dolphinsf2::musyx::macros::run
@@ -10,6 +12,8 @@ namespace dolphinsf2::musyx::macros::run
 
 namespace
 {
+
+namespace cc = seqlib::midi::cc;
 
 // A volume from 0 to 127 through `curve`, a table of the pool. MusyX takes the table's byte at the volume's whole part
 // and moves toward the next byte by the fraction. From 127 up, the volume takes the byte at 127. MusyX reads whatever
@@ -61,7 +65,7 @@ void MacroRun::SelectVolume(const MacroStep& s)
     // 0x8010174c in Mario Party 4).
     const uint8_t combine = volume_selected_ ? s.Byte(4) : 0;
     volume_selected_ = true;
-    if (combine != 0 || (s.Byte(5) == 0 && s.Byte(1) != kVolumeController) || (s.Byte(5) != 0 && variables_set_))
+    if (combine != 0 || (s.Byte(5) == 0 && s.Byte(1) != cc::kVolume) || (s.Byte(5) != 0 && variables_set_))
     {
         Note("volume sources other than a share of the volume controller left out");
     }
@@ -158,13 +162,13 @@ void MacroRun::SetVariable(const MacroStep& s)
         const double value = std::min<int>(s.Half(4), kWheelHighest) / static_cast<double>(kWheelHighest);
         switch (s.Byte(2))
         {
-        case kVolumeController:
+        case cc::kVolume:
             v.volume_controller = value;
             break;
-        case kReverbController:
+        case cc::kReverb:
             v.reverb_controller = value;
             break;
-        case kChorusController:
+        case cc::kChorus:
             v.chorus_controller = value;
             break;
         default:

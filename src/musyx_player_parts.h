@@ -64,14 +64,13 @@ constexpr int kBendRange = 2;
 // The passes of the main loop that the performance tries to mark, beyond the first.
 constexpr std::size_t kMorePasses = 2;
 
-// MusyX's controllers that go as controller events but aren't MIDI's: the synchronised crossfade, the channel's
-// priority, MusyX's controller 130, reset all controllers and all notes off.
+// The MusyX controllers that go as controller events but aren't MIDI controllers: the synchronised crossfade, the
+// channel priority and MusyX controller 130. MusyX treats reset all controllers and all notes off
+// (cc::kResetAllControllers and cc::kAllNotesOff in seqlib) as commands.
 constexpr uint8_t kCrossfade = 0x68;
 constexpr uint8_t kPriority = 0x69;
 constexpr uint8_t kPriorityHigh = 0x6a;
 constexpr uint8_t kController130 = 0x82;
-constexpr uint8_t kResetControllers = 0x79;
-constexpr uint8_t kAllNotesOff = 0x7b;
 
 // The report's names for what the volume curves approximate.
 constexpr char kBothCurves[] = "notes whose voices play on both volume curves follow the curve of their first voice";

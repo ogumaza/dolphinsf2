@@ -5,12 +5,16 @@
 
 #include "musyx_macros.h"
 
+#include "seqlib/midi/controllers.h"
+
 #include "musyx_macros_parts.h"
 
 namespace dolphinsf2::musyx::macros::run
 {
 namespace
 {
+
+namespace cc = seqlib::midi::cc;
 
 // The timecents of a DLS envelope's time in its table. The table contains 65536ths of a timecent. The table's lowest
 // value stands for no time.
@@ -179,7 +183,7 @@ std::optional<MacroRun::Next> MacroRun::FlowStep(const MacroStep& s)
         // A song's voice goes to the macro of bytes 2 and 3, at the step of bytes 4 and 5, once the high 7 bits of its
         // mod wheel reach byte 1. An effect's voice has no channel and goes on (macHandleActive, 0x801557EC in Pokémon
         // Colosseum). The files take the mod wheel at the note's start.
-        Split(s, kModWheel, s.Byte(1), ControllerValue(controls_, kModWheel));
+        Split(s, cc::kModulation, s.Byte(1), ControllerValue(controls_, cc::kModulation));
         break;
 
     case MacroOp::kSplitVelocity:

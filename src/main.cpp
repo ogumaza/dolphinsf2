@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-// dolphinsf2: convert the music of GameCube games that use JAudio, MusyX, the Nintendo 64's sound library or Square's
-// Red driver to MIDI, SoundFont and SFZ. It converts the files of Wii and Wii U games that use JAudio too.
+// dolphinsf2: convert the music of GameCube games that use JAudio, MusyX, the Nintendo 64's sound library, Square's
+// Red driver or the SDK's MIDI player to MIDI, SoundFont and SFZ. It converts the files of Wii and Wii U games that use
+// JAudio too.
 //
 //     dolphinsf2 [options] <start-up archive | disc image | main.dol> [...]
 //
 // Output goes beside each input. Windows accepts files dropped on the executable; macOS uses Dolphinsf2.app.
 
 #include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "ntdlib/sequence_export/frame.h"
+#include "xsflib/cli/help.h"
 
 #include "input.h"
 #include "jaudio.h"
@@ -28,43 +29,6 @@ using namespace dolphinsf2;
 
 namespace
 {
-
-// Print usage and options.
-void Usage()
-{
-    std::string text =
-        "dolphinsf2: convert the music of GameCube games that use JAudio, MusyX, the\n"
-        "Nintendo 64's sound library or Square's Red driver to MIDI, SoundFont 2 and\n"
-        "SFZ. It converts the files of Wii and Wii U games that use JAudio too.\n"
-        "\n"
-        "usage: dolphinsf2 [options] <start-up archive | disc image | main.dol> [...]\n"
-        "\n"
-        "Give it a GameCube game's disc image (.iso or .gcm, NKit included, or .rvz,\n"
-        ".wia, .gcz or .ciso). For a game extracted with Dolphin, give its sys/main.dol.\n"
-        "For a JAudio game, its start-up archive works too: a .baa file, with the Seqs\n"
-        "and Waves folders beside it, or a .aaf file, with the Seqs and Banks folders.\n"
-        "For a Wii or Wii U game, give its start-up archive. Each sequence gets\n"
-        "<name>.mid, <name>.sf2, and per-track SFZ files in sfz/<name>. Shared samples\n"
-        "go in sfz/samples. Output is written to <input name>_dolphinsf2 beside the\n"
-        "input. You can also drop files onto dolphinsf2.exe on Windows or Dolphinsf2.app\n"
-        "on macOS.\n"
-        "\n"
-        "options:\n";
-    text += frame::OutputOnlyHelp("input", "BGM");
-    text += frame::kLoopsHelp;
-    text +=
-        "  --seed N       initial game random state (default 0; JAudio2 games,\n"
-        "                 Luigi's Mansion and the Animal Crossing games)\n"
-        "  --port N=V     set port N (0-15) of each sequence to V before it starts;\n"
-        "                 repeat for more ports (JAudio only)\n"
-        "  --voices N     drop the notes that the game drops for lack of a voice,\n"
-        "                 with N voices (the game has 64). The result only\n"
-        "                 approximates the game. (JAudio only)\n"
-        "  --voices off   keep every note (default)\n";
-    text += frame::kListQuietVersionHelp;
-
-    std::puts(text.c_str());
-}
 
 // Take --port N=V into `perform`: port N (0-15) of each sequence. Returns false for any other option.
 bool PortOption(const std::string& option, frame::OptionReader& reader, PerformOptions& perform)
@@ -112,7 +76,24 @@ int main(int argc, char** argv)
     converter.input_word = "input";
     converter.folder_message = " is a folder: give its .baa or .aaf file, or an extracted disc's sys/main.dol";
     converter.samples_folder = kSfzSamplesFolder;
-    converter.usage = Usage;
+    converter.description = {
+        "dolphinsf2 converts the music of GameCube games that use JAudio, MusyX, the Nintendo 64's sound library, "
+        "Square's Red driver or the SDK's MIDI player to MIDI, SoundFont 2 and SFZ. It converts the files of Wii and "
+        "Wii U games that use JAudio too.",
+        "Give it a GameCube game's disc image (.iso or .gcm, NKit included, or .rvz, .wia, .gcz or .ciso). For a game "
+        "extracted with Dolphin, give its sys/main.dol. For a JAudio game, its start-up archive works too: a .baa "
+        "file, with the Seqs and Waves folders beside it, or a .aaf file, with the Seqs and Banks folders. For a Wii "
+        "or Wii U game, give its start-up archive."};
+    converter.usage_inputs = "<start-up archive | disc image | main.dol> [...]";
+    converter.only_example = "BGM";
+    converter.seed_help =
+        "initial game random state (default 0; JAudio2 games, Luigi's Mansion and the Animal Crossing games)";
+    converter.options = {{"--port N=V",
+                          "set port N (0-15) of each sequence to V before it starts; repeat for more ports (JAudio "
+                          "only)"}};
+    std::vector<xsflib::cli::HelpOption> voices = frame::VoicesHelp(64);
+    voices.front().text += " (JAudio only)";
+    converter.options.insert(converter.options.end(), voices.begin(), voices.end());
     converter.option = ExtraOption;
     converter.open = Open;
     converter.sequences = std::mem_fn(&Input::Sequences);

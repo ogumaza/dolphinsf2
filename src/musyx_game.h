@@ -31,6 +31,8 @@
 #include "ntdlib/musyx/project.h"
 #include "ntdlib/musyx/samples.h"
 
+#include "aux_a.h"
+
 namespace dolphinsf2::musyx
 {
 
@@ -78,6 +80,8 @@ struct GameSong
     // start, in their order. Resident Evil's rooms set the levels and the pans of some songs' channels.
     std::vector<SongControl> controls = {};
     double controls_ms = 0.0;
+
+    AuxA aux_a = {};
 };
 
 // The highest value of the pitch wheel and the other 14-bit controllers of MusyX, and the centre of the wheel.
@@ -109,6 +113,8 @@ struct GameEffect
     uint8_t reverb = 0;              // CC91, the send to aux A
     uint8_t chorus = 0;              // CC93, the send to aux B
     uint16_t pitch_wheel = kWheelCentre;
+
+    AuxA aux_a = {};
 };
 
 // The row of the effect `id` in `group`'s table of effects. Null if the table has no row for it or its row allows no
@@ -237,6 +243,9 @@ private:
     // Read the effects that the tables of a game by Camelot list, and their groups. They follow the songs' group, in
     // the order of the effects' IDs. Throw FormatError if a table is outside main.dol, or a group can't be read.
     void ReadCamelotEffects(const CamelotEffectRules& rules);
+
+    // Give every song and every effect `aux_a`: the effect on aux A of a game that keeps one effect there.
+    void SetAuxA(const AuxA& aux_a);
 
     // Read the disc's file at `path`. Throw FormatError if it can't be read.
     std::vector<uint8_t> ReadFile(const std::string& path) const;

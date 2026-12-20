@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.20)
 # the macOS app. A release changes it here and adds its notes in docs/release-notes/.
 # C is for the compression libraries below. A build that doesn't find them installed compiles them from their C
 # sources.
-project(dolphinsf2 VERSION 1.11.0 LANGUAGES C CXX)
+project(dolphinsf2 VERSION 1.12.0 LANGUAGES C CXX)
 
 # The libraries that dolphinsf2 shares with the other converters and the PSF players: seqlib for MIDI, SoundFont 2
 # and SFZ, xsflib for the common code and the build's templates, and ntdlib for Nintendo's formats. All three are
@@ -46,11 +46,12 @@ add_library(dolphinsf2_core STATIC
   src/n64_convert.cpp
   src/n64_game.cpp
   src/red_music.cpp
-  src/red_bank.cpp)
+  src/red_bank.cpp
+  src/syn_music.cpp)
 target_include_directories(dolphinsf2_core PUBLIC src)
 target_link_libraries(dolphinsf2_core PUBLIC seqlib::seqlib xsflib::common ntdlib::common ntdlib::disc
                       ntdlib::disc_containers ntdlib::jaudio ntdlib::musyx ntdlib::musyx_catalogue ntdlib::red
-                      ntdlib::wave ntdlib::sequence_export ntdlib::sequence_export_jaudio)
+                      ntdlib::syn ntdlib::wave ntdlib::sequence_export ntdlib::sequence_export_jaudio)
 
 add_executable(dolphinsf2 src/main.cpp)
 target_link_libraries(dolphinsf2 PRIVATE dolphinsf2_core)
@@ -77,10 +78,10 @@ if(BUILD_TESTING)
   # that the game doesn't have, and the conversion of every sequence of the game that -DDOLPHINSF2_TEST_ARCHIVE names.
   xsflib_add_converter_tests(dolphinsf2 EXTENSION .baa VERSION ${PROJECT_VERSION}
                              LIBRARIES dolphinsf2_core ntdlib::testing
-                             SOURCES tests/dolphinsf2_test.cpp tests/fade_fit_test.cpp tests/musyx_game_test.cpp
-                                     tests/musyx_macro_test.cpp tests/musyx_song_test.cpp tests/musyx_step_test.cpp
-                                     tests/musyx_test_helpers.cpp tests/musyx_zone_test.cpp tests/n64_test.cpp
-                                     tests/red_test.cpp tests/test_helpers.cpp
+                             SOURCES tests/aux_a_test.cpp tests/dolphinsf2_test.cpp tests/fade_fit_test.cpp
+                                     tests/musyx_game_test.cpp tests/musyx_macro_test.cpp tests/musyx_song_test.cpp
+                                     tests/musyx_step_test.cpp tests/musyx_test_helpers.cpp tests/musyx_zone_test.cpp
+                                     tests/n64_test.cpp tests/red_test.cpp tests/syn_test.cpp tests/test_helpers.cpp
                              RANGE_ARGUMENT "--port 16=1"
                              ARCHIVE_DESCRIPTION "Start-up archive (.baa, .aaf), disc image or main.dol of an extracted \
 disc for the conversion test")

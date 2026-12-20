@@ -14,11 +14,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "ntdlib/sequence_export/conversion.h"
+#include "ntdlib/sequence_export/steps/reverb_times.h"
 #include "seqlib/envelope_fall.h"
 #include "seqlib/sf2/presets.h"
 #include "seqlib/sf2/soundfont.h"
@@ -43,6 +45,10 @@ constexpr double kUpdateMs = 1000.0 / kUpdatesPerSecond;
 
 // The lowest level that a release counts from.
 constexpr double kLeastReleaseLevel = 0.1;
+
+// The effect that CC91 sends to: the delay line of the library. The game sets the line up with NA_HALL_DELAY through
+// Nas_SetDelayLine. Nothing models it yet. The files get no reverb time, and the approximations name the line.
+constexpr char kDelayLine[] = "the delay line NA_HALL_DELAY";
 
 // A zone of a preset: its keys, the key at which it plays its sample at its tuning, its pan (-1 left to 1 right, which
 // CC10's pan adds to), and its envelope and release.
@@ -372,6 +378,13 @@ Conversion ConvertPiece(const Piece& piece, SoundData& data, const PerformOption
     Conversion c;
     Played played = PlayPiece(piece, data, options);
     c.performance = std::move(played.performance);
+
+    // The delay line gives no time, and the approximations name it.
+    namespace steps = ntdlib::sequence_export::steps;
+    const steps::ReverbEffect line{
+        .name = kDelayLine, .kind = steps::ReverbKind::kEcho, .sends = steps::SendsOf(c.performance)};
+    steps::SetReverbTimes(c.performance, std::span(&line, 1));
+
     const MidiReport midi = ntdlib::sequence_export::WriteMidiFile(c, piece.name);
     const std::vector<std::string> names = PresetNamesOf(played.voices);
 

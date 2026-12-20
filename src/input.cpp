@@ -27,6 +27,7 @@
 #include "musyx_game.h"
 #include "n64_game.h"
 #include "red_music.h"
+#include "syn_music.h"
 
 namespace dolphinsf2
 {
@@ -139,6 +140,14 @@ std::vector<ntdlib::sequence_export::Sequence> Input::Sequences() const
             sequences.push_back({i, pieces[i]});
         }
     }
+    else if (syn_)
+    {
+        const std::vector<std::string>& songs = syn_->Songs();
+        for (std::size_t i = 0; i < songs.size(); i++)
+        {
+            sequences.push_back({i, songs[i]});
+        }
+    }
     else
     {
         // The effects follow the songs (musyx::GameInput::Convert).
@@ -170,12 +179,18 @@ Conversion Input::Convert(std::size_t index, const PerformOptions& perform)
         return red_->Convert(index, perform);
     }
 
+    if (syn_)
+    {
+        return syn_->Convert(index, perform);
+    }
+
     return n64_ ? n64_->Convert(index, perform) : musyx_->Convert(index, perform);
 }
 
 Input Input::OpenDisc(const std::filesystem::path& path)
 {
-    // Pikmin's sequence index and the tables of the MusyX games and the N64 library's games are in main.dol.
+    // Pikmin's sequence index and the tables of the MusyX games, the N64 library's games and the games with the SDK's
+    // MIDI player are in main.dol.
     Input input;
     const std::shared_ptr<ntdlib::disc::GameFiles> disc = LoadDisc(path, true);
     if (std::optional<Game> game = JaudioGameOn(disc))
@@ -195,14 +210,19 @@ Input Input::OpenDisc(const std::filesystem::path& path)
         return input;
     }
 
+    if ((input.syn_ = syn::GameInput::Open(disc)))
+    {
+        return input;
+    }
+
     if ((input.red_ = red::GameInput::Open(disc)))
     {
         return input;
     }
 
     throw FormatError(
-        "no JAudio start-up archive (.baa or .aaf) or Red music on the disc, and not one of the MusyX games or the "
-        "games with the Nintendo 64's sound library that dolphinsf2 converts");
+        "no JAudio start-up archive (.baa or .aaf) or Red music on the disc, and not one of the MusyX games, the games "
+        "with the Nintendo 64's sound library or the games with the SDK's MIDI player that dolphinsf2 converts");
 }
 
 } // namespace dolphinsf2

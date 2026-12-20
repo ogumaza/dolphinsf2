@@ -30,10 +30,12 @@
 #include "ntdlib/sequence_export/jaudio/convert.h"
 #include "seqlib/sf2/presets.h"
 #include "seqlib/sf2/soundfont.h"
+#include "seqlib/sf2/sources.h"
 #include "seqlib/sf2/units.h"
 #include "seqlib/sfz/opcodes.h"
 #include "seqlib/sfz/text.h"
 
+#include "aux_a.h"
 #include "instrument_files.h"
 #include "jaudio.h"
 #include "musyx_game.h"
@@ -66,12 +68,6 @@ using shapes::WheelLfoCents;
 
 // The share of its range that the pan of a voice with ITD keeps.
 constexpr double kItdPan = 0.76604;
-
-// SoundFont's default modulator from the velocity to initialAttenuation (section 8.4.2): the velocity from its maximum
-// to its minimum on the concave curve, with an amount of 960 cB. A zone's modulator with the same source, destination,
-// amount source and transform replaces it.
-constexpr uint16_t kSrcVelocityConcaveNegative = sf2::kNoteOnVelocity | sf2::kNegative | sf2::kConcave; // 0x0502
-constexpr int kDefaultVelocityCentibels = 960;
 
 // The lowest velocity that a zone's velocity response is fitted from (VelocityAttenuation).
 constexpr int kLowestFittedVelocity = 32;
@@ -263,16 +259,17 @@ double VelocityResponse(const Instruments& instruments, const MacroVoice& voice,
 }
 
 // The amount of a modulator from the velocity to initialAttenuation that gives `zone` the velocity response of a voice
-// that adds to its volume (VelocityResponse). The modulator replaces SoundFont's default one (section 8.4.2). At
-// velocity v, a modulator of amount a takes a × -(20/96) log10((v/127)²) cB off the zone. The default one's 960 cB give
-// the square of the velocity. The amount fits the response's attenuation from velocity 32 to 127 by least squares.
+// that adds to its volume (VelocityResponse). The modulator replaces SoundFont's default one
+// (sf2::kVelocityToAttenuation, section 8.4.1). At velocity v, a modulator of amount a takes a times the value of its
+// source, the negative concave curve, off the zone: a × -(20/96) log10((v/127)²) cB. The default modulator's 960 cB
+// give the square of the velocity. The amount fits the response's attenuation from velocity 32 to 127 by least squares.
 int VelocityAttenuation(const Instruments& instruments, const MacroVoice& voice, const Zone& zone)
 {
     double product = 0.0;
     double square = 0.0;
     for (int velocity = kLowestFittedVelocity; velocity <= 127; velocity++)
     {
-        const double curve = -20.0 / 96.0 * std::log10(std::pow(velocity / 127.0, 2.0));
+        const double curve = sf2::SourceValueAt(sf2::kSrcVelocityConcaveNegative, velocity);
         const double response = VelocityResponse(instruments, voice, zone, velocity);
         const double centibels = response > 0.0 ? -200.0 * std::log10(response) : sf2::kMaxCentibels;
         product += curve * centibels;
@@ -291,14 +288,13 @@ std::string SfzVelocityCurve(const Instruments& instruments, const MacroVoice& v
         return "";
     }
 
-    std::string s = " amp_velcurve_1=" + Number(VelocityResponse(instruments, voice, zone, 1), 6);
+    std::vector<seqlib::sfz::VelocityPoint> points = {{1, VelocityResponse(instruments, voice, zone, 1)}};
     for (int velocity = kSfzCurveStep; velocity < 127; velocity += kSfzCurveStep)
     {
-        s += " amp_velcurve_" + std::to_string(velocity) + "=" +
-             Number(VelocityResponse(instruments, voice, zone, velocity), 6);
+        points.push_back({velocity, VelocityResponse(instruments, voice, zone, velocity)});
     }
 
-    return s;
+    return seqlib::sfz::AmpVelcurveOpcodes(points);
 }
 
 // The tuning of a zone in cents at its sample's key, and whether its pitch follows the key. MusyX plays the voice's
@@ -473,10 +469,11 @@ sf2::Zone SoundFontZone(const Instruments& instruments, const Zone& z, const Mac
     {
         zone.modulators.push_back({sf2::kSrcPan, sf2::kPan, sf2::ToAmount(kPanRange * kItdPan), 0});
     }
-    if (velocity_centibels != kDefaultVelocityCentibels)
+    if (velocity_centibels != sf2::kDefaultVelocityAttenuation)
     {
-        zone.modulators.push_back(
-            {kSrcVelocityConcaveNegative, sf2::kInitialAttenuation, sf2::ToAmount(velocity_centibels), 0});
+        sf2::Modulator velocity = sf2::kVelocityToAttenuation;
+        velocity.amount = sf2::ToAmount(velocity_centibels);
+        zone.modulators.push_back(velocity);
     }
     if (voice.vibrato)
     {
@@ -509,70 +506,6 @@ sf2::Zone SoundFontZone(const Instruments& instruments, const Zone& z, const Mac
 std::string SampleName(const Sample& sample)
 {
     return "s" + std::to_string(sample.id);
-}
-
-// The SoundFont of a song: an instrument and a preset for each preset of the performance, with each sample once.
-class SoundFontBuilder
-{
-public:
-    SoundFontBuilder(Instruments& instruments, double quieter) : instruments_(instruments), quieter_(quieter)
-    {
-    }
-
-    // Add preset `index`, named `name`, with `zones`, at bank index / 128, program index % 128.
-    void Add(uint32_t index, const std::string& name, const std::vector<Zone>& zones);
-
-    // Copy a preset that Add added to bank 128 for MIDI channel 10.
-    void AddChannel10Copy(uint32_t index)
-    {
-        sf2::AddChannel10Copy(sf_, index, warnings_);
-    }
-
-    sf2::SoundFont& Result()
-    {
-        return sf_;
-    }
-
-    const std::vector<std::string>& Warnings() const
-    {
-        return warnings_;
-    }
-
-private:
-    Instruments& instruments_;
-    double quieter_;
-    sf2::SoundFont sf_;
-    SoundFontSamples samples_{sf_};
-    std::vector<std::string> warnings_;
-};
-
-void SoundFontBuilder::Add(uint32_t index, const std::string& name, const std::vector<Zone>& zones)
-{
-    sf2::Instrument inst;
-    inst.name = name;
-
-    // The global zone. MusyX doesn't filter by velocity. Its pitch wheel has its full range. CC10 pans at the amount of
-    // 500 that most synthesizers play (kCc10ToPan). The mod wheel gives only the macros' vibrato. SoundFont's default
-    // CC1 modulator would add 50 cents.
-    inst.zones.push_back(NoModVibratoGlobalZone());
-    for (const Zone& z : zones)
-    {
-        const MacroVoice& voice = instruments_.Macro(z.macro, z.part, z.from_ms, z.controls);
-        const Sample* sample = instruments_.SampleOf(voice);
-        if (sample == nullptr)
-        {
-            continue;
-        }
-
-        const SoundFontSamples::Sample added =
-            samples_.Get(SampleName(*sample), sample->key, [sample] { return &sample->pcm; }).value();
-        const int velocity =
-            voice.volume_add > 0.0 ? VelocityAttenuation(instruments_, voice, z) : kDefaultVelocityCentibels;
-        inst.zones.push_back(SoundFontZone(instruments_, z, voice, ZoneGain(instruments_, voice, z), *sample, added.id,
-                                           added.loop, quieter_, velocity));
-    }
-
-    sf2::AddInstrumentPreset(sf_, index, name, std::move(inst));
 }
 
 // The opcodes of vibrato `v` on LFO 1, a sine. sfizz divides the mod wheel by 127, MusyX by 128.
@@ -719,34 +652,22 @@ bool FollowsKey(const MacroVoice& voice)
            (voice.pitch_envelope && voice.pitch_envelope->envelope.decay_tc_per_key != 0.0);
 }
 
-// The SFZ group of a preset that plays `zones`, with `gain_db` added to each region's volume. The samples that the
-// regions play go in `samples`.
-std::string SfzGroup(const std::vector<Zone>& zones, Instruments& instruments, SfzSamples& samples, double gain_db)
+// The SFZ regions of `z`. Zone `z` plays `voice` of `instruments` with `sample` and `wave`. Each region adds `gain_db`
+// to its volume. A voice whose envelope follows the key has a region for each key.
+std::string SfzRegions(const Instruments& instruments, const Zone& z, const MacroVoice& voice, const Sample& sample,
+                       const SfzSamples::Wave& wave, double gain_db)
 {
-    std::string s = "<group>\n";
-    for (const Zone& z : zones)
+    const double zone_gain = ZoneGain(instruments, voice, z);
+    const std::string curve = SfzVelocityCurve(instruments, voice, z);
+    if (!FollowsKey(voice))
     {
-        const MacroVoice& voice = instruments.Macro(z.macro, z.part, z.from_ms, z.controls);
-        const Sample* sample = instruments.SampleOf(voice);
-        if (sample == nullptr)
-        {
-            continue;
-        }
+        return SfzRegion(instruments, z, z.low_key, z.high_key, voice, zone_gain, curve, sample, wave, gain_db);
+    }
 
-        const SfzSamples::Wave& wave = samples.Get(sample->sfz_name, [sample] { return &sample->pcm; });
-        const double zone_gain = ZoneGain(instruments, voice, z);
-        const std::string curve = SfzVelocityCurve(instruments, voice, z);
-        if (FollowsKey(voice))
-        {
-            for (int key = z.low_key; key <= z.high_key; key++)
-            {
-                s += SfzRegion(instruments, z, key, key, voice, zone_gain, curve, *sample, wave, gain_db);
-            }
-        }
-        else
-        {
-            s += SfzRegion(instruments, z, z.low_key, z.high_key, voice, zone_gain, curve, *sample, wave, gain_db);
-        }
+    std::string s;
+    for (int key = z.low_key; key <= z.high_key; key++)
+    {
+        s += SfzRegion(instruments, z, key, key, voice, zone_gain, curve, sample, wave, gain_db);
     }
 
     return s;
@@ -802,7 +723,7 @@ double LoudestZone(const std::vector<std::vector<Zone>>& zones, Instruments& ins
 
 // Write the SoundFont and the SFZ files of `c`, whose MIDI file `midi` describes, titled `title`. The presets play
 // `zones` and take `names`. The SoundFont's comment says that the files come from `source`, such as "song
-// title_song". `warnings` contains the warnings so far. The builder's go before them.
+// title_song". `warnings` contains the warnings so far.
 void WriteInstruments(Conversion& c, const MidiReport& midi, const std::vector<std::vector<Zone>>& zones,
                       const std::vector<std::string>& names, std::vector<std::string> warnings,
                       Instruments& instruments, const std::string& title, const std::string& source)
@@ -810,27 +731,46 @@ void WriteInstruments(Conversion& c, const MidiReport& midi, const std::vector<s
     // SoundFont zones can't amplify their samples. A zone above full level makes every zone quieter. SFZ keeps the
     // levels.
     const double quieter = ntdlib::sequence_export::CutAboveFullLevel(c, LoudestZone(zones, instruments));
-    SoundFontBuilder builder(instruments, quieter);
+    const double level_cut_db = c.performance.level_cut_db;
+
+    // Each zone whose voice plays a sample. A voice that adds to its volume follows the velocity by a modulator of
+    // the zone (VelocityAttenuation) in the SoundFont, and by a velocity curve (SfzVelocityCurve) in the SFZ files.
+    std::vector<std::vector<InstrumentZone>> files(zones.size());
     for (std::size_t i = 0; i < zones.size(); i++)
     {
-        builder.Add(static_cast<uint32_t>(i), names[i], zones[i]);
+        for (const Zone& z : zones[i])
+        {
+            const MacroVoice& voice = instruments.Macro(z.macro, z.part, z.from_ms, z.controls);
+            const Sample* sample = instruments.SampleOf(voice);
+            if (sample == nullptr)
+            {
+                continue;
+            }
+
+            const auto soundfont = [&instruments, &z, &voice, sample, quieter](const SoundFontSamples::Sample& added)
+            {
+                const int velocity = voice.volume_add > 0.0 ? VelocityAttenuation(instruments, voice, z)
+                                                            : sf2::kDefaultVelocityAttenuation;
+                return SoundFontZone(instruments, z, voice, ZoneGain(instruments, voice, z), *sample, added.id,
+                                     added.loop, quieter, velocity);
+            };
+            const auto sfz = [&instruments, &z, &voice, sample, level_cut_db](const SfzSamples::Wave& wave)
+            {
+                return SfzRegions(instruments, z, voice, *sample, wave, level_cut_db);
+            };
+            files[i].push_back({.sample = SampleName(*sample),
+                                .sfz_sample = sample->sfz_name,
+                                .root_key = sample->key,
+                                .pcm = [sample] { return &sample->pcm; },
+                                .soundfont = soundfont,
+                                .sfz = sfz});
+        }
     }
 
-    for (uint32_t preset : midi.channel_10_presets)
-    {
-        builder.AddChannel10Copy(preset);
-    }
-
-    WriteSoundFontFile(c, builder.Result(), title, source);
-
-    const auto group = [&](uint32_t p, SfzSamples& samples)
-    {
-        return SfzGroup(zones[p], instruments, samples, c.performance.level_cut_db);
-    };
-    c.sfz = BuildSfzFiles(c.performance, midi, title, names, group);
-
-    warnings.insert(warnings.begin(), builder.Warnings().begin(), builder.Warnings().end());
-    ntdlib::sequence_export::CollectWarnings(c, midi, warnings, {});
+    // The global zone. MusyX doesn't filter by velocity. Its pitch wheel has its full range. CC10 pans at the amount of
+    // 500 that most synthesizers play (kCc10ToPan). The mod wheel gives only the macros' vibrato. SoundFont's default
+    // CC1 modulator would add 50 cents.
+    WriteInstrumentFiles(c, midi, title, source, names, NoModVibratoGlobalZone(), files, std::move(warnings));
 }
 
 // The data of the sample that `info` describes in `data`, a samples file (ntdlib's SampleDataSize). Empty if the data
@@ -875,6 +815,7 @@ Conversion ConvertSong(const ntdlib::musyx::Song& song, const GameSong& listed, 
 {
     Conversion c;
     c.performance = PlaySong(song, listed, instruments, options);
+    SetAuxATime(c.performance, listed.aux_a);
     const MidiReport midi = ntdlib::sequence_export::WriteMidiFile(c, listed.name);
 
     const std::vector<std::string> names = PresetNames(c.performance.presets);
@@ -890,6 +831,7 @@ Conversion ConvertEffect(const GameEffect& effect, Instruments& instruments)
     Conversion c;
     EffectPerformance played = PlayEffect(effect, instruments);
     c.performance = std::move(played.performance);
+    SetAuxATime(c.performance, effect.aux_a);
     const MidiReport midi = ntdlib::sequence_export::WriteMidiFile(c, effect.name);
 
     // Each of the effect's presets plays one of its notes.

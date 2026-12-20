@@ -23,6 +23,7 @@
 #include "ntdlib/musyx/pool.h"
 #include "ntdlib/musyx/project.h"
 #include "ntdlib/musyx/samples.h"
+#include "seqlib/midi/controllers.h"
 #include "xsflib/binary.h"
 #include "xsflib/bytes.h"
 
@@ -33,6 +34,8 @@ namespace dolphinsf2::musyx
 {
 namespace
 {
+
+namespace cc = seqlib::midi::cc;
 
 using ntdlib::musyx::CatalogueLayout;
 using ntdlib::musyx::GroupType;
@@ -179,10 +182,11 @@ constexpr std::array<CatalogueRules, 13> kCatalogueGames{{
      .pushed_sets = PushedSets::kLoaded},
 }};
 
-// The song that `sound` plays in the music's group `group` under `rules`. MusyX multiplies a voice's volume by the
-// song's volume and by the master volume for music. A sound that sets the master volume plays its song at that volume,
-// under the game's master volume.
-GameSong SongOf(const Sound& sound, std::size_t group, const CatalogueRules& rules)
+// The song that `sound` of `catalogue` plays in the music's group `group` under `rules`. MusyX multiplies a voice's
+// volume by the song's volume and by the master volume for music. A sound that sets the master volume plays its song at
+// that volume, under the game's master volume. The song plays with the catalogue's reverb on aux A (AuxReverb).
+GameSong SongOf(const ntdlib::musyx::Catalogue& catalogue, const Sound& sound, std::size_t group,
+                const CatalogueRules& rules)
 {
     GameSong song;
     song.name = sound.name;
@@ -200,14 +204,16 @@ GameSong SongOf(const Sound& sound, std::size_t group, const CatalogueRules& rul
     }
 
     song.controls_ms = sound.controls.empty() ? 0.0 : rules.controls_ms;
+    song.aux_a = {ntdlib::musyx::AuxReverb(catalogue, sound)};
 
     return song;
 }
 
-// The effect that `sound` starts with the row `row` in the music's group `group` under `rules`. The effect takes the
-// controllers that the game sets. The pitch wheel's value stays within its 14 bits.
-GameEffect EffectOf(const Sound& sound, const ntdlib::musyx::Effect& row, std::size_t group,
-                    const CatalogueRules& rules)
+// The effect that `sound` of `catalogue` starts with the row `row` in the music's group `group` under `rules`. The
+// effect takes the controllers that the game sets. The pitch wheel's value stays within its 14 bits. The effect plays
+// with the catalogue's reverb on aux A (AuxReverb).
+GameEffect EffectOf(const ntdlib::musyx::Catalogue& catalogue, const Sound& sound, const ntdlib::musyx::Effect& row,
+                    std::size_t group, const CatalogueRules& rules)
 {
     GameEffect effect{.name = sound.name,
                       .group = group,
@@ -215,22 +221,23 @@ GameEffect EffectOf(const Sound& sound, const ntdlib::musyx::Effect& row, std::s
                       .volume = sound.volume,
                       .pan = sound.pan,
                       .group_volume = sound.group_volume.value_or(rules.group_volume),
-                      .master_volume = sound.master_volume.value_or(rules.effect_master_volume)};
+                      .master_volume = sound.master_volume.value_or(rules.effect_master_volume),
+                      .aux_a = {ntdlib::musyx::AuxReverb(catalogue, sound)}};
     for (const ntdlib::musyx::Control& control : sound.controls)
     {
         const auto value = static_cast<uint8_t>(control.value);
         switch (control.controller)
         {
-        case kVolumeController:
+        case cc::kVolume:
             effect.volume_controller = value;
             break;
-        case kPanController:
+        case cc::kPan:
             effect.pan_controller = value;
             break;
-        case kReverbController:
+        case cc::kReverb:
             effect.reverb = value;
             break;
-        case kChorusController:
+        case cc::kChorus:
             effect.chorus = value;
             break;
         case kPitchWheelControl:
@@ -258,7 +265,7 @@ bool LeftOut(const Sound& sound, const CatalogueRules& rules)
     {
         const auto silences = [](const ntdlib::musyx::Control& c)
         {
-            return c.controller == kVolumeController && c.value == 0;
+            return c.controller == cc::kVolume && c.value == 0;
         };
         return sound.volume == 0 || std::any_of(sound.controls.begin(), sound.controls.end(), silences);
     }
@@ -496,12 +503,13 @@ void HolderMusic::Add(const Sound& sound)
     const std::size_t group = GroupOf(sound, PlayingGroup(sound));
     if (sound.kind == SoundKind::kSong)
     {
-        music_.songs.push_back(SongOf(sound, group, rules_));
+        music_.songs.push_back(SongOf(catalogue_, sound, group, rules_));
         music_.song_data.push_back(catalogue_.songs.at(sound.song));
         return;
     }
 
-    music_.effects.push_back(EffectOf(sound, *FindEffect(music_.groups[group]->group, sound.id), group, rules_));
+    const ntdlib::musyx::Effect& row = *FindEffect(music_.groups[group]->group, sound.id);
+    music_.effects.push_back(EffectOf(catalogue_, sound, row, group, rules_));
 }
 
 // The music of a catalogue whose groups take the objects and the samples of the other sets that a sound pushes
@@ -674,12 +682,12 @@ void LoadedMusic::Add(std::span<const Sound* const> sounds)
             const std::size_t group = groups_.at(KeyOf(*sound));
             if (kind == SoundKind::kSong)
             {
-                music_.songs.push_back(SongOf(*sound, group, rules_));
+                music_.songs.push_back(SongOf(catalogue_, *sound, group, rules_));
                 music_.song_data.push_back(catalogue_.songs.at(sound->song));
             }
             else
             {
-                music_.effects.push_back(EffectOf(*sound, RowOf(*sound), group, rules_));
+                music_.effects.push_back(EffectOf(catalogue_, *sound, RowOf(*sound), group, rules_));
             }
         }
     }

@@ -30,6 +30,8 @@
 #include <iterator>
 #include <limits>
 
+#include "seqlib/midi/controllers.h"
+
 #include "musyx_player_parts.h"
 
 namespace dolphinsf2::musyx::player
@@ -38,14 +40,16 @@ namespace dolphinsf2::musyx::player
 namespace
 {
 
+namespace cc = seqlib::midi::cc;
+
 // A channel's controllers below 128 after MusyX's cold reset. Each song starts with the reset (seqStartPlay,
 // inpResetMidiCtrl): CC7 and CC11 at 127, CC10 at 64, and controllers 98 to 101 at 127. The rest start at 0.
 std::array<uint8_t, 128> ColdControllers()
 {
     std::array<uint8_t, 128> c{};
-    c[kVolumeController] = 127;
-    c[kPanController] = 64;
-    c[kExpressionController] = 127;
+    c[cc::kVolume] = 127;
+    c[cc::kPan] = 64;
+    c[cc::kExpression] = 127;
     for (int i = 98; i <= 101; i++)
     {
         c[i] = 127;
@@ -59,13 +63,13 @@ std::array<uint8_t, 128> ColdControllers()
 void WarmReset(std::array<uint8_t, 128>& c)
 {
     constexpr int kLowBits = 32;
-    for (const int i : {int{kModWheel}, kModWheel + kLowBits, 64, 65, 66, 67, 69})
+    for (const int i : {cc::kModulation, cc::kModulation + kLowBits, 64, 65, 66, 67, 69})
     {
         c[i] = 0;
     }
 
-    c[kExpressionController] = 127;
-    c[kExpressionController + kLowBits] = 127;
+    c[cc::kExpression] = 127;
+    c[cc::kExpression + kLowBits] = 127;
 }
 
 // The volume or the pan that the game starts an effect with, `given`, or the value of the effect's row, `row`, where
@@ -214,12 +218,11 @@ std::vector<EffectNote> Player::StartEffect(const GameEffect& effect)
         preset.preset =
             seqlib::midi::PresetIndex(presets_, PresetKey{.bank = kEffectBank, .program = static_cast<uint32_t>(i)});
         Record(channel, 0, preset);
-        Controller(channel, kVolumeController, effect.volume_controller, 0);
-        Controller(channel, kPanController, static_cast<uint8_t>(pan), 0);
-        Controller(channel, kExpressionController, 127, 0);
-        Controller(channel, kReverbController, NoteReverb(note, effect), 0);
-        Controller(channel, kChorusController, NoteSend(note, &MacroVoice::chorus_controller).value_or(effect.chorus),
-                   0);
+        Controller(channel, cc::kVolume, effect.volume_controller, 0);
+        Controller(channel, cc::kPan, static_cast<uint8_t>(pan), 0);
+        Controller(channel, cc::kExpression, 127, 0);
+        Controller(channel, cc::kReverb, NoteReverb(note, effect), 0);
+        Controller(channel, cc::kChorus, NoteSend(note, &MacroVoice::chorus_controller).value_or(effect.chorus), 0);
         wheel_[channel] = std::clamp<int>(effect.pitch_wheel, 0, kWheelHighest);
 
         const double start = note.start_ms / 1000.0;
@@ -333,11 +336,11 @@ void Player::SetUpChannels(uint16_t song_id)
         {
             ProgramChange(c, channel.program, 0);
         }
-        Controller(c, kVolumeController, channel.volume, 0);
-        Controller(c, kPanController, channel.pan, 0);
-        Controller(c, kExpressionController, 127, 0);
-        Controller(c, kReverbController, channel.reverb, 0);
-        Controller(c, kChorusController, channel.chorus, 0);
+        Controller(c, cc::kVolume, channel.volume, 0);
+        Controller(c, cc::kPan, channel.pan, 0);
+        Controller(c, cc::kExpression, 127, 0);
+        Controller(c, cc::kReverb, channel.reverb, 0);
+        Controller(c, cc::kChorus, channel.chorus, 0);
     }
 }
 
@@ -579,7 +582,7 @@ bool Player::HandleEvent(const Event& e, std::size_t section)
             }
             if (entry.volume != 0xff)
             {
-                Controller(channel, kVolumeController, entry.volume, tick);
+                Controller(channel, cc::kVolume, entry.volume, tick);
             }
             break;
         }
@@ -622,7 +625,7 @@ bool Player::HandleEvent(const Event& e, std::size_t section)
     case EventType::kModWheel:
         {
             const int value = std::clamp(t.pattern->mod_wheel[e.index].value, 0, kWheelHighest);
-            Controller(channel, kModWheel, static_cast<uint8_t>(value >> 7), tick);
+            Controller(channel, cc::kModulation, static_cast<uint8_t>(value >> 7), tick);
             break;
         }
 
@@ -669,12 +672,12 @@ void Player::Controller(uint8_t channel, uint8_t controller, uint8_t value, int6
 {
     // A reset of all controllers is the warm reset of MusyX. The other MusyX commands among the controllers leave the
     // controllers of the channel as they are.
-    if (controller == kResetControllers)
+    if (controller == cc::kResetAllControllers)
     {
         WarmReset(controllers_[channel]);
     }
     else if (controller < 128 && controller != kCrossfade && controller != kPriority && controller != kPriorityHigh &&
-             controller != kAllNotesOff)
+             controller != cc::kAllNotesOff)
     {
         controllers_[channel][controller] = value;
     }
@@ -683,33 +686,33 @@ void Player::Controller(uint8_t channel, uint8_t controller, uint8_t value, int6
     e.value = value;
     switch (controller)
     {
-    case kModWheel:
+    case cc::kModulation:
         e.kind = EventKind::kModulation;
         break;
 
     // The channel's volume as the song sets it. AddEvents maps it to the voices' curve (MapLevel).
-    case kVolumeController:
+    case cc::kVolume:
         e.kind = EventKind::kVolume;
         break;
 
-    case kPanController:
+    case cc::kPan:
         e.kind = EventKind::kPan;
         break;
 
-    case kExpressionController:
+    case cc::kExpression:
         e.kind = EventKind::kExpression;
         break;
 
-    case kReverbController:
+    case cc::kReverb:
         e.kind = EventKind::kReverb;
         break;
 
-    case kChorusController:
+    case cc::kChorus:
         e.kind = EventKind::kChorus;
         break;
 
     // MusyX's commands. All notes off releases every note of the song.
-    case kAllNotesOff:
+    case cc::kAllNotesOff:
         for (const ActiveNote& n : active_)
         {
             notes_[n.record].off = tick;
@@ -730,7 +733,7 @@ void Player::Controller(uint8_t channel, uint8_t controller, uint8_t value, int6
             return;
         }
 
-        if (controller != kResetControllers && !ReadByVoices(channel, controller))
+        if (controller != cc::kResetAllControllers && !ReadByVoices(channel, controller))
         {
             approximations_["controllers that no MusyX voice reads sent as MIDI's"]++;
         }
@@ -1081,7 +1084,7 @@ void Player::MapLevel(std::size_t channel, TrackEvent& e, ChannelLevels& levels)
         levels.expression = WrittenValue(channel, e.value / 127.0);
         e.value = static_cast<uint8_t>(levels.expression);
     }
-    else if (e.kind == seqlib::midi::ControlKind(kResetControllers))
+    else if (e.kind == seqlib::midi::ControlKind(cc::kResetAllControllers))
     {
         // A synth's reset of all controllers sets CC11 to 127.
         levels.expression = 127;

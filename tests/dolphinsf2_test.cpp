@@ -67,6 +67,7 @@ void TestGameConvertsEverySequence(const char* path)
 
 int main(int argc, char** argv)
 {
+    dolphinsf2::testing::RunAuxATests();
     dolphinsf2::testing::RunMusyxGameTests();
     dolphinsf2::testing::RunMusyxMacroTests();
     dolphinsf2::testing::RunMusyxSongTests();
@@ -75,6 +76,7 @@ int main(int argc, char** argv)
     dolphinsf2::testing::RunFadeFitTests();
     dolphinsf2::testing::RunN64Tests();
     dolphinsf2::testing::RunRedTests();
+    dolphinsf2::testing::RunSynTests();
 
     if (argc > 1)
     {

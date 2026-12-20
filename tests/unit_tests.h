@@ -8,6 +8,7 @@
 namespace dolphinsf2::testing
 {
 
+void RunAuxATests();
 void RunMusyxGameTests();
 void RunMusyxMacroTests();
 void RunMusyxSongTests();
@@ -16,5 +17,6 @@ void RunMusyxStepTests();
 void RunFadeFitTests();
 void RunN64Tests();
 void RunRedTests();
+void RunSynTests();
 
 } // namespace dolphinsf2::testing

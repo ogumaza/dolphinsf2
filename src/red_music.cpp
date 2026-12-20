@@ -41,6 +41,7 @@
 #include "xsflib/ascii.h"
 #include "xsflib/bytes.h"
 
+#include "aux_a.h"
 #include "fade_fit.h"
 #include "instrument_files.h"
 #include "output_units.h"
@@ -99,12 +100,14 @@ double LevelOf(int value)
     return value == 0 ? 0.0 : (value + 1) / kLevelScale;
 }
 
-// A piece's file: its bank, its volume and the data of each track.
+// A piece's file: its bank, its volume, the data of each track and the reverb that it gives aux A. A piece whose header
+// names no reverb plays with the reverb that the piece before it left on aux A. Nothing has read which one that is.
 struct PieceFile
 {
     int bank = 0;
     int volume = 0;
     std::vector<std::span<const uint8_t>> tracks;
+    AuxA aux_a;
 };
 
 PieceFile ReadPiece(std::span<const uint8_t> data)
@@ -118,6 +121,7 @@ PieceFile ReadPiece(std::span<const uint8_t> data)
     PieceFile piece;
     piece.bank = static_cast<int>(*bank);
     piece.volume = xsflib::LoadBe16(data.data() + 0xc) & 0x7f;
+    piece.aux_a = {ntdlib::red::PieceReverb(data)};
     std::size_t at = kPieceHeader;
     for (int t = 0; t < data[8]; t++)
     {
@@ -458,6 +462,8 @@ uint32_t Performer::PresetOf(int instrument)
     if (inserted)
     {
         out_.instruments.push_back(instrument);
+        out_.performance.presets.push_back(
+            {.bank = static_cast<uint32_t>(bank_.Number()), .program = static_cast<uint32_t>(instrument)});
     }
 
     return found->second;
@@ -923,6 +929,7 @@ Conversion ConvertPiece(const std::string& name, const PieceFile& piece, Bank& b
 
     Conversion c;
     c.performance = std::move(played.performance);
+    SetAuxATime(c.performance, piece.aux_a);
     const MidiReport midi = ntdlib::sequence_export::WriteMidiFile(c, name);
     std::vector<std::string> names;
     for (const int instrument : played.instruments)

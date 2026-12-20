@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "seqlib/envelope_fall.h"
+#include "seqlib/midi/controllers.h"
 #include "seqlib/sf2/units.h"
 
 #include "musyx_player_parts.h"
@@ -17,6 +18,7 @@ namespace dolphinsf2::musyx::player
 namespace
 {
 
+namespace cc = seqlib::midi::cc;
 namespace sf2 = seqlib::sf2;
 
 // Whether a reset of all controllers (CC121) sets events of `kind` back to their defaults. RP-015 keeps the program,
@@ -606,7 +608,7 @@ void Player::PanNote(const EffectNote& note, uint8_t channel, int pan, double st
     for (const PanPoint& p : *moving)
     {
         const auto value = static_cast<uint8_t>(std::clamp<long>(std::lround(pan + p.offset - note.pan_shift), 0, 127));
-        Controller(channel, kPanController, value, p.ms == 0.0 ? 0 : TickAt(start + p.ms / 1000.0));
+        Controller(channel, cc::kPan, value, p.ms == 0.0 ? 0 : TickAt(start + p.ms / 1000.0));
     }
 }
 
@@ -634,24 +636,24 @@ uint8_t Player::NoteReverb(const EffectNote& note, const GameEffect& effect)
         double controller = 0.0;
         switch (v.reverb_source->controller)
         {
-        case kVolumeController:
+        case cc::kVolume:
             controller = value14(effect.volume_controller);
             break;
 
-        case kPanController:
+        case cc::kPan:
             controller = value14(effect.pan_controller);
             break;
 
-        case kReverbController:
+        case cc::kReverb:
             controller = v.reverb_controller ? *v.reverb_controller * kFullInput : value14(effect.reverb);
             break;
 
-        case kChorusController:
+        case cc::kChorus:
             controller = v.chorus_controller ? *v.chorus_controller * kFullInput : value14(effect.chorus);
             break;
 
         default:
-            if (!v.reverb_source->variable && v.reverb_source->controller != kModWheel)
+            if (!v.reverb_source->variable && v.reverb_source->controller != cc::kModulation)
             {
                 approximations_[kReverbSourcesLeftOut]++;
                 continue;
@@ -731,7 +733,7 @@ void Player::AddEvents(Performance& perf)
             e.tick = static_cast<uint32_t>(std::max<int64_t>(ce.tick, 0));
             MapLevel(c, e, levels);
 
-            if (e.kind == seqlib::midi::ControlKind(kResetControllers))
+            if (e.kind == seqlib::midi::ControlKind(cc::kResetAllControllers))
             {
                 // A reset of all controllers always goes out. It sets the pitch wheel and the controllers that RP-015
                 // names back. A later value equal to the last one before the reset therefore goes out again.
@@ -1034,7 +1036,7 @@ bool Player::KeepsCut(const Performance& perf, const std::vector<TailCut>& cuts,
     const std::vector<TrackEvent>& events = perf.tracks[cut.channel];
     const auto moves_cc11 = [&](const TrackEvent& e)
     {
-        return (e.kind == EventKind::kExpression || e.kind == seqlib::midi::ControlKind(kResetControllers)) &&
+        return (e.kind == EventKind::kExpression || e.kind == seqlib::midi::ControlKind(cc::kResetAllControllers)) &&
                e.tick >= from && e.tick <= at;
     };
     return std::none_of(events.begin(), events.end(), moves_cc11);
@@ -1055,7 +1057,7 @@ void Player::CutPart(std::vector<TrackEvent>& events, const TailCut& cut, uint8_
             {
                 expression = e.value;
             }
-            else if (e.kind == seqlib::midi::ControlKind(kResetControllers))
+            else if (e.kind == seqlib::midi::ControlKind(cc::kResetAllControllers))
             {
                 expression = 127;
             }

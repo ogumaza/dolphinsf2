@@ -68,7 +68,8 @@ struct SoundManagerRules
 // the samples (.samp). The file `songs` contains `song_count` songs back to back. The table at `song_sizes` gives their
 // sizes. The sound room's table at `sound_room` lists `sound_room_entries` of the songs (ReadSoundRoom). The tables of
 // `effect_song_entries` songs at `effect_songs` (ReadEffectSongs) and of `effect_entries` effects at `effects`
-// (ReadPlayedEffects) list the sounds that the game plays as effects. The master volume applies to both kinds.
+// (ReadPlayedEffects) list the sounds that the game plays as effects. The master volume applies to both kinds. The
+// songs and the effects play with `aux_a` on aux A.
 struct SoundRoomRules
 {
     std::string_view dol_sha1;
@@ -84,6 +85,7 @@ struct SoundRoomRules
     uint32_t effect_song_entries = 0;
     uint32_t effects = 0;
     uint32_t effect_entries = 0;
+    AuxA aux_a = {};
 };
 
 // What the code of a game by Camelot says about its effects. Each group of effects is in four files. So is the song
@@ -131,7 +133,8 @@ using xsflib::FormatError;
 
 // What a game's code says about its music: the number of its song group's first file, and its lists of songs. The
 // group's four files come one after another: the pool, the project, the sample directory and the samples. A list
-// with no entries stands for none. The code also lists the game's effects.
+// with no entries stands for none. The code also lists the game's effects. The songs and the effects play with
+// `aux_a` on aux A.
 struct Rules
 {
     std::string_view dol_sha1;
@@ -140,6 +143,7 @@ struct Rules
     uint32_t volume_table = 0;
     uint8_t master_volume = 127;
     CamelotEffectRules effects;
+    AuxA aux_a = {};
 };
 
 // The games that dolphinsf2 converts.
@@ -158,6 +162,10 @@ struct Rules
 // every volume group a volume of 127 through sndVolume (0x800738ec). It then gives the music's groups 86. The master
 // volume for effects stays at 127.
 //
+// Mario Golf puts no effect on any aux bus. No code calls sndSetAuxProcessingCallbacks (0x80073acc), and the overlays
+// that the game loads don't either. The music plays in studio 1: playSong (0x80013230) passes 1 to sndSeqPlayEx
+// (0x800841d4) at 0x80013348.
+//
 // Mario Power Tennis (USA). Its 66 groups are in files of the same kind. The song group is 0x40. The code lists 111
 // songs in entries of 0x24 bytes: the name in the first 0x18 bytes, then the three words. The sound set-up calls
 // 0x8001a8d4 with a volume of 127 (at 0x80019f6c). That function multiplies the volume by 0.8 and truncates the
@@ -172,6 +180,11 @@ struct Rules
 // unpack to name them. The game starts every effect with studio 1 and a pan of 0xff. It then sets the effect's
 // controller 0x5b to 0x40 through sndFXCtrl (0x800a4550). The sound set-up (0x80019d94) gives the volume groups the
 // same volumes as Mario Golf's.
+//
+// The music and the effects play in studio 1. The sound set-up gives its aux A MusyX's high-quality reverb, from the
+// floats at 0x802f0ba0: a coloration of 0.5, a mix of 0.3, a time of 1 s, a damping of 0.4, a pre-delay of 0.1 s and no
+// crosstalk (sndSetAuxProcessingCallbacks at 0x80019ed4). Aux B has no effect. Nothing changes either while the game
+// runs.
 constexpr std::array<Rules, 2> kGames{{
     {"7fa79da5a7cc3159d4af8c99cb38a971080bdbb5",
      4650,
@@ -184,7 +197,8 @@ constexpr std::array<Rules, 2> kGames{{
       .voice_bank_count = 37,
       .voice_bank_size = 0x14,
       .narrations = 0x801375ec,
-      .narration_count = 51}},
+      .narration_count = 51},
+     {.empty = true}},
     {"beae7cba9bc987de9c9962bf0d273143aa4c8be6",
      746,
      {{{0x802165e8, 111, 0x24, true}, {}}},
@@ -204,7 +218,9 @@ constexpr std::array<Rules, 2> kGames{{
       .other_groups = 2566, // B/X/J
       .other_group_count = 37,
       .master_volume = 101,
-      .reverb = 0x40}},
+      .reverb = 0x40},
+     {ntdlib::musyx::ReverbSettings{
+         .coloration = 0.5f, .mix = 0.3f, .time = 1.0f, .damping = 0.4f, .pre_delay = 0.1f}}},
 }};
 
 // The games with Hudson's sound manager that dolphinsf2 converts.
@@ -212,7 +228,9 @@ constexpr std::array<Rules, 2> kGames{{
 // Mario Party 4 (USA, disc version 1). The sound manager's file contains 127 groups and 78 songs. The options module's
 // sound test lists 76 of the songs on 14 pages of 10 entries. Bank 47 of the board messages contains their names. The
 // sound manager calls sndMasterVolume (0x800fa09c) only with 0, to silence the music at the game's resets (0x8005adb8
-// and 0x8005b0d8). dolphinsf2 plays the music at a master volume of 127.
+// and 0x8005b0d8). dolphinsf2 plays the music at a master volume of 127. The music and the effects play in studio 0.
+// Its aux A takes the reverb that the sound manager's file names (MsmFile::AuxAReverb). The game's scenes keep that
+// reverb on aux A and change only aux B (0x8003342c).
 //
 // The sound manager's table contains 2,308 entries of effects. 2,072 of them contain an effect. The options module's
 // list of voices names 93 of them in 123 entries. The sound manager's set-up (0x801176ac) calls sndVolume(127, 0,
@@ -255,9 +273,26 @@ constexpr std::array<SoundManagerRules, 4> kSoundManagerGames{{
 // in the sound room's table or in the table of 933 songs that play as effects at 0x801b4918. A number from 1,606 on
 // starts MusyX's effect of the number less 1,606, with the settings of its entry in the table of 145 effects at
 // 0x801b6640.
+//
+// The music and the effects play in studio 0. The sound set-up (0x800327b8) gives its aux A MusyX's standard reverb,
+// from the floats at 0x801b69b0: a coloration of 0.5, a mix of 0.5, a time of 1 s, a damping of 0.5 and no pre-delay.
+// It gives aux B MusyX's chorus. Neither changes while the game runs.
 constexpr std::array<SoundRoomRules, 1> kSoundRoomGames{{
-    {"422e40ca1283a91e9f3c6a8e5da6ae82639b1e02", "gcwario_sound", "sound_data.bin", 0x80264a94, 1606, 0x801b2c38, 231,
-     0x8026f6f8, 100, 0x801b4918, 933, 0x801b6640, 145},
+    {.dol_sha1 = "422e40ca1283a91e9f3c6a8e5da6ae82639b1e02",
+     .project = "gcwario_sound",
+     .songs = "sound_data.bin",
+     .song_sizes = 0x80264a94,
+     .song_count = 1606,
+     .sound_room = 0x801b2c38,
+     .sound_room_entries = 231,
+     .volume_table = 0x8026f6f8,
+     .master_volume = 100,
+     .effect_songs = 0x801b4918,
+     .effect_song_entries = 933,
+     .effects = 0x801b6640,
+     .effect_entries = 145,
+     .aux_a = {ntdlib::musyx::ReverbSettings{
+         .coloration = 0.5f, .mix = 0.5f, .time = 1.0f, .damping = 0.5f, .standard = true}}},
 }};
 
 // The rules in `games` of the game whose main.dol has the SHA-1 `sha1`. Return nullptr for a game that `games` leaves
@@ -608,6 +643,7 @@ std::optional<Game> Game::Open(std::shared_ptr<ntdlib::disc::GameFiles> disc)
     }
 
     game.ReadCamelotEffects(rules->effects);
+    game.SetAuxA(rules->aux_a);
 
     return game;
 }
@@ -709,6 +745,8 @@ void Game::ReadSoundManager(const SoundManagerRules& rules)
              .chorus = listed.chorus,
              .pitch_wheel = static_cast<uint16_t>(std::clamp(kWheelCentre + listed.pitch, 0, kWheelHighest))});
     }
+
+    SetAuxA({sound_file.AuxAReverb()});
 }
 
 void Game::ReadSoundRoomGame(const SoundRoomRules& rules)
@@ -795,6 +833,21 @@ void Game::ReadSoundRoomGame(const SoundRoomRules& rules)
                                 .reverb = listed.reverb,
                                 .chorus = listed.chorus});
         }
+    }
+
+    SetAuxA(rules.aux_a);
+}
+
+void Game::SetAuxA(const AuxA& aux_a)
+{
+    for (GameSong& song : songs_)
+    {
+        song.aux_a = aux_a;
+    }
+
+    for (GameEffect& effect : effects_)
+    {
+        effect.aux_a = aux_a;
     }
 }
 
