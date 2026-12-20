@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
+# The oldest macOS that a Mac build runs on (xsflib's file). It has to come before project().
+include(externals/xsflib/cmake/XsflibDeploymentTarget.cmake OPTIONAL)
 # The version is dolphinsf2 --version's, and the one in the file properties of the Windows program and the Info.plist of
 # the macOS app. A release changes it here and adds its notes in docs/release-notes/.
 # C is for the compression libraries below. A build that doesn't find them installed compiles them from their C
